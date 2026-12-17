@@ -26,6 +26,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import VenueSearch from './navbar/VenueSearch';
+import CitySelector from './navbar/CitySelector';
+import FilterVenuesDropdown, {
+  INITIAL_VENUE_FILTERS,
+  type VenueFiltersState,
+} from './navbar/FilterVenuesDropdown';
+import UserActions from './navbar/UserActions';
+import CategoryNavigation from './navbar/CategoryNavigation';
+import MobileOtpAuthForm from './auth/MobileOtpAuthForm';
 
 const tickerTexts = [
   "India's #1 Event-Lead Generation Platform",
@@ -63,6 +72,36 @@ export default function Header() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [navSearchQuery, setNavSearchQuery] = useState('');
+  const [navSelectedCity, setNavSelectedCity] = useState('');
+  const [navFilters, setNavFilters] = useState<VenueFiltersState>(INITIAL_VENUE_FILTERS);
+
+  const handleNavbarSearch = (query: string) => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set('q', query.trim());
+    if (navSelectedCity) params.set('city', navSelectedCity);
+    if (navFilters.eventType) params.set('eventType', navFilters.eventType);
+    if (navFilters.venueType) params.set('category', navFilters.venueType);
+    if (navFilters.priceRange) params.set('price', navFilters.priceRange);
+    if (navFilters.guestCapacity) params.set('capacity', navFilters.guestCapacity);
+    if (navFilters.amenities) params.set('amenities', navFilters.amenities);
+    const qs = params.toString();
+    router.push(qs ? `/venues?${qs}` : '/venues');
+  };
+
+  const handleApplyFilters = (applied: VenueFiltersState) => {
+    const params = new URLSearchParams();
+    if (navSearchQuery.trim()) params.set('q', navSearchQuery.trim());
+    const city = applied.location || navSelectedCity;
+    if (city) params.set('city', city);
+    if (applied.eventType) params.set('eventType', applied.eventType);
+    if (applied.venueType) params.set('category', applied.venueType);
+    if (applied.priceRange) params.set('price', applied.priceRange);
+    if (applied.guestCapacity) params.set('capacity', applied.guestCapacity);
+    if (applied.amenities) params.set('amenities', applied.amenities);
+    const qs = params.toString();
+    router.push(qs ? `/venues?${qs}` : '/venues');
+  };
   
   // Auth Modal State
   const [authModal, setAuthModal] = useState<{ isOpen: boolean, type: 'signin' | 'signup' | 'otp' | 'forgot_password' }>({ isOpen: false, type: 'signin' });
@@ -326,47 +365,89 @@ export default function Header() {
       )}
 
       {/* 2. MAIN HEADER */}
-      <header className="sticky top-0 z-50 w-full bg-white/80 backdrop-blur-xl border-b border-slate-200/60 shadow-[0_4px_30px_rgba(0,0,0,0.03)] transition-all duration-300">
-        <nav className="max-w-7xl mx-auto h-16 sm:h-[72px] flex items-center justify-between px-4 sm:px-6 md:px-8">
-          <Link href="/" className="flex items-center gap-2 md:gap-4 shrink-0">
-             <div className="relative cursor-pointer hover:scale-105 transition-transform flex items-center">
-                <img src="/logo-nav.png" alt="PartyDial" className="w-[120px] sm:w-[150px] h-auto object-contain" />
-             </div>
-          </Link>
+      <header className="sticky top-0 z-50 w-full bg-white border-b border-[#EAEAEA] shadow-[0_2px_16px_rgba(0,0,0,0.04)] transition-all duration-300">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
+          <nav
+            aria-label="Main Navigation"
+            className="h-16 sm:h-[72px] flex items-center justify-between gap-3 md:gap-5"
+          >
+            {/* Left: Brand Logo */}
+            <Link href="/" className="flex items-center shrink-0">
+              <div className="relative cursor-pointer hover:opacity-90 transition-opacity flex items-center">
+                <img
+                  src="/logo-nav.png"
+                  alt="PartyDial"
+                  className="w-[115px] sm:w-[140px] h-auto object-contain"
+                />
+              </div>
+            </Link>
 
-          <div className="flex items-center gap-2 md:gap-4 shrink-0">
-              {isCheckingSession ? (
-                <div className="hidden md:flex w-24 h-10 bg-slate-100 animate-pulse rounded-full" />
-              ) : user ? (
-                <div className="hidden md:flex items-center gap-4">
-                  <Link href="/profile" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
-                    <div className="flex flex-col items-end">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-[#f43f5e]">Welcome</span>
-                      <span className="text-sm font-extrabold text-slate-900">{user.name}</span>
-                    </div>
-                    <div className="w-10 h-10 rounded-full bg-[#fce7f3] text-[#e11d48] flex items-center justify-center shadow-sm border border-slate-100">
-                       {user.prefs?.avatar ? (
-                         <img src={user.prefs.avatar} alt={user.name} className="w-full h-full rounded-full object-cover" />
-                       ) : (
-                         <span className="text-lg font-black">{user.name ? user.name.charAt(0).toUpperCase() : 'U'}</span>
-                       )}
-                    </div>
-                  </Link>
-                </div>
-              ) : (
-                <button 
-                  onClick={() => setAuthModal({ isOpen: true, type: 'signin' })}
-                  className="hidden md:flex items-center gap-2 text-sm font-bold bg-pd-pink text-white hover:bg-pd-red transition-all px-6 py-2.5 rounded-full shadow-md"
-                >
-                    <User size={18} /> <span>Sign in</span>
-                </button>
-              )}
+            {/* Center: Search Bar + City Selector + Event Type (Desktop & Tablet) */}
+            <div className="hidden md:flex items-center flex-1 max-w-3xl gap-2.5">
+              <VenueSearch
+                value={navSearchQuery}
+                onChange={setNavSearchQuery}
+                onSearch={handleNavbarSearch}
+              />
+              <CitySelector
+                selectedCity={navSelectedCity}
+                onSelectCity={setNavSelectedCity}
+              />
+              <FilterVenuesDropdown
+                filters={navFilters}
+                onChangeFilters={setNavFilters}
+                onApply={handleApplyFilters}
+                className="hidden lg:block"
+              />
+            </div>
 
-             <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-3 bg-white text-slate-900 hover:bg-slate-50 rounded-full shadow-sm active:scale-95 transition-all">
-                {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-             </button>
+            {/* Right: Wishlist, User Account & Mobile Menu Toggle */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <UserActions
+                user={user}
+                isCheckingSession={isCheckingSession}
+                onOpenAuthModal={(type) => setAuthModal({ isOpen: true, type })}
+                onSignOut={async () => {
+                  try {
+                    const { account } = await import('@/lib/appwrite');
+                    await account.deleteSession('current');
+                  } catch {
+                    // ignore
+                  }
+                  setUser(null);
+                  window.dispatchEvent(new Event('auth-change'));
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                aria-label="Toggle Menu"
+                className="md:hidden p-2.5 bg-[#F8F9FA] text-[#202124] hover:bg-[#EAEAEA]/60 rounded-full border border-[#EAEAEA] active:scale-95 transition-all"
+              >
+                {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+              </button>
+            </div>
+          </nav>
+
+          {/* Mobile Search Bar */}
+          <div className="md:hidden pb-3 flex items-center gap-2">
+            <VenueSearch
+              value={navSearchQuery}
+              onChange={setNavSearchQuery}
+              onSearch={handleNavbarSearch}
+            />
+            <CitySelector
+              selectedCity={navSelectedCity}
+              onSelectCity={setNavSelectedCity}
+            />
           </div>
-        </nav>
+        </div>
+
+        {/* Second Navbar Row: Category Navigation */}
+        <CategoryNavigation
+          activeCategory={searchParams?.get('category') || ''}
+          selectedCity={navSelectedCity}
+        />
       </header>
 
       {/* Mobile Menu Sidebar & Backdrop */}
@@ -482,439 +563,55 @@ export default function Header() {
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
               transition={{ type: "tween", duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
               style={{ willChange: "transform, opacity", transform: 'translateZ(0)' }}
-              className="relative w-full max-w-[480px] bg-white rounded-xl md:rounded-2xl shadow-pd-strong overflow-hidden flex flex-col min-h-auto md:min-h-[500px] z-[110] transform-gpu"
+              className="relative w-full max-w-[440px] bg-white rounded-3xl border border-[#EAEAEA] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col z-[110] transform-gpu"
               onClick={e => e.stopPropagation()}
             >
-              {/* Right Form Side */}
-              <div className="flex-1 p-5 md:p-10 overflow-y-auto no-scrollbar max-h-[90vh] relative">
+              {/* Top Subtle Rose Glow */}
+              <div className="pointer-events-none absolute top-0 inset-x-0 h-32 bg-gradient-to-b from-rose-50/90 to-transparent" />
+
+              {/* Form Container */}
+              <div className="flex-1 p-6 sm:p-8 overflow-y-auto no-scrollbar max-h-[88vh] relative">
                  <button 
                   onClick={() => setAuthModal({...authModal, isOpen: false})} 
-                  className="absolute top-4 md:top-6 right-4 md:right-6 p-2 bg-slate-100 hover:bg-slate-200 rounded-full transition-colors z-20 text-slate-500"
+                  aria-label="Close modal"
+                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-[#F8F9FA] hover:bg-[#EAEAEA] rounded-full transition-colors z-20 text-[#777777] hover:text-[#202124]"
                  >
-                   <X size={20} />
+                   <X size={16} />
                  </button>
 
-                  <div className="max-w-md mx-auto mt-4">
-                    <div className="text-center mb-8">
-                       <h3 className="text-3xl font-black text-slate-900 tracking-tight mb-2">
-                         {authModal.type === 'signin' ? 'Welcome back' : (authModal.type === 'forgot_password' ? 'Reset Password' : 'Create account')}
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={authModal.type}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2, ease: 'easeInOut' }}
+                      className="max-w-md mx-auto"
+                    >
+                    <div className="text-center mb-6">
+                       <img
+                         src="/pd-auth-logo.jpg"
+                         alt="PartyDial"
+                         className="w-12 h-12 rounded-2xl mx-auto mb-4 object-cover shadow-[0_8px_20px_rgba(0,0,0,0.12)]"
+                       />
+                       <h3
+                         className="text-2xl font-bold text-[#202124] tracking-tight mb-1"
+                         style={{ fontFamily: 'Poppins, sans-serif' }}
+                       >
+                         Welcome to PartyDial
                        </h3>
-                       <p className="text-sm font-medium text-slate-500">
-                         {authModal.type === 'signin' ? 'Enter your details to access your account.' : (authModal.type === 'forgot_password' ? 'Enter your email to receive a reset link.' : 'Start your journey with PartyDial today.')}
+                       <p className="text-sm font-normal text-[#777777]">
+                         Sign in or create an account with your mobile number.
                        </p>
                     </div>
 
-
-                    {authModal.type === 'otp' ? (
-                      <div className="space-y-8">
-                        <div className="flex justify-between gap-2 md:gap-4">
-                          {otp.map((digit, idx) => (
-                            <input 
-                              key={idx}
-                              ref={otpRefs[idx]}
-                              type="text"
-                              maxLength={1}
-                              value={digit}
-                              onChange={(e) => {
-                                const val = e.target.value.replace(/\D/g, '');
-                                if (val) {
-                                  const newOtp = [...otp];
-                                  newOtp[idx] = val;
-                                  setOtp(newOtp);
-                                  if (idx < 5) otpRefs[idx + 1].current?.focus();
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
-                                  otpRefs[idx - 1].current?.focus();
-                                }
-                              }}
-                              className="w-full h-14 md:h-16 text-center text-xl md:text-2xl font-semibold bg-slate-50 border border-slate-100 rounded-xl focus:bg-white focus:border-pd-red focus:ring-4 focus:ring-pd-red/5 outline-none transition-all"
-                            />
-                          ))}
-                        </div>
-
-                        <button 
-                          onClick={async () => {
-                            try {
-                              setIsAuthLoading(true);
-                              setAuthError('');
-                              
-                              // 1. Verify Phone Factor
-                              await account.updatePhoneSession(authUserId, otp.join(''));
-                              
-                              // 2. Complete Registration on Server
-                              const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
-                              const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
-                              
-                              const regRes = await fetch(`${baseUrl}/auth/complete-registration`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                  userId: authUserId,
-                                  name: signupData.name,
-                                  email: signupData.email,
-                                  password: signupData.password
-                                })
-                              });
-
-                              const regResult = await regRes.json();
-                              if (!regRes.ok) throw new Error(regResult.message || 'Failed to complete registration');
-
-                              // 3. Log in with Email/Password
-                              try { await account.deleteSession('current'); } catch (e) {}
-                              await account.createEmailPasswordSession(signupData.email, signupData.password);
-
-                              window.dispatchEvent(new Event('auth-change'));
-                              setAuthModal({ ...authModal, isOpen: false });
-                            } catch (error: any) {
-                              setAuthError(error.message || 'Invalid OTP. Please try again.');
-                            } finally {
-                              setIsAuthLoading(false);
-                            }
-                          }}
-                          className="w-full h-16 bg-slate-900 text-white rounded-2xl font-bold uppercase tracking-widest text-[11px] shadow-xl shadow-slate-900/10 hover:bg-pd-red transition-all active:scale-[0.98] flex items-center justify-center gap-3"
-                        >
-                          {isAuthLoading ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <>Verify & Create Account <ArrowRight size={18}/></>}
-                        </button>
-
-                        {authError && (
-                          <p className="text-[10px] text-center text-pd-red font-bold uppercase tracking-widest">{authError}</p>
-                        )}
-
-                        <div className="text-center">
-                          <button 
-                            disabled={resendTimer > 0 || isAuthLoading}
-                            onClick={async () => {
-                              try {
-                                setIsAuthLoading(true);
-                                setAuthError('');
-                                try { await account.deleteSession('current'); } catch (e) {}
-                                const phone = '+91' + signupData.phone.replace(/\s/g, '');
-                                const token = await account.createPhoneToken(ID.unique(), phone);
-                                setAuthUserId(token.userId);
-                                setResendTimer(45);
-                              } catch(e: any) {
-                                setAuthError(e.message || 'Failed to resend OTP.');
-                              } finally {
-                                setIsAuthLoading(false);
-                              }
-                            }}
-                            className="text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-pd-red transition-colors disabled:opacity-50"
-                          >
-                            {resendTimer > 0 ? `Didn't receive code? Resend in ${resendTimer}s` : "Didn't receive code? Resend Now"}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                    <form className="space-y-4 md:space-y-6" onSubmit={async (e) => { 
-                      e.preventDefault(); 
-                      try {
-                        setIsAuthLoading(true);
-                        setAuthError('');
-                        
-                        // Clear existing session
-                        try { await account.deleteSession('current'); } catch (e) {}
-                        
-                        if (authModal.type === 'signup') {
-                           if (!isPhoneVerified) {
-                              throw new Error("Please verify your phone number first.");
-                           }
-
-                           // Complete Registration on Server (inline verification already confirmed Phone)
-                           const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
-                           const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
-                           
-                           const regRes = await fetch(`${baseUrl}/auth/complete-registration`, {
-                             method: 'POST',
-                             headers: { 'Content-Type': 'application/json' },
-                             body: JSON.stringify({
-                               userId: authUserId,
-                               name: signupData.name,
-                               email: signupData.email,
-                               password: signupData.password
-                             })
-                           });
-
-                           const regResult = await regRes.json();
-                           if (!regRes.ok) throw new Error(regResult.message || 'Failed to complete registration');
-
-                           // Then login with email/password
-                           await account.createEmailPasswordSession(signupData.email, signupData.password);
-                           
-                           window.dispatchEvent(new Event('auth-change'));
-                           setAuthModal({...authModal, isOpen: false});
-                        } else if (authModal.type === 'forgot_password') {
-                           // Forgot Password
-                           if (!signinData.email) throw new Error("Please enter your email.");
-                           
-                           // Strict Functionality: Ensure email doesn't belong to a vendor
-                           const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
-                           const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
-                           
-                           const checkRes = await fetch(`${baseUrl}/auth/check-email-role`, {
-                             method: 'POST',
-                             headers: { 'Content-Type': 'application/json' },
-                             body: JSON.stringify({ email: signinData.email })
-                           });
-                           
-                           if (checkRes.ok) {
-                             const checkData = await checkRes.json();
-                             if (checkData.isVendor) {
-                               throw new Error("Vendors must reset their password from the Vendor Portal.");
-                             }
-                           }
-                           
-                           await account.createRecovery(signinData.email, window.location.origin + '/reset-password');
-                           setAuthError('');
-                           setAuthSuccess('A secure password reset link has been sent to your email. Please check your inbox.');
-                           setTimeout(() => {
-                             setAuthModal({ ...authModal, isOpen: false });
-                             setAuthSuccess('');
-                           }, 4000);
-                        } else {
-                           // Sign In - Email/Password
-                           await account.createEmailPasswordSession(signinData.email, signinData.password);
-                           const user = await account.get();
-                           
-                           if (!user.phoneVerification) {
-                              const cleanPhone = user.phone?.replace(/\D/g, '').replace('91', '');
-                              if (cleanPhone && cleanPhone.length === 10) {
-                                 try {
-                                    const token = await account.createPhoneToken(user.$id, '+91' + cleanPhone);
-                                    setAuthUserId(token.userId);
-                                    setAuthModal({...authModal, type: 'otp'});
-                                    return;
-                                 } catch (tokenErr) {
-                                    console.error('Header OTP Error:', tokenErr);
-                                 }
-                              }
-                           }
-
-                           window.dispatchEvent(new Event('auth-change'));
-                           setAuthModal({...authModal, isOpen: false});
-                        }
-                      } catch (error: any) {
-                        setAuthError(error.message || 'Authentication failed. Please check your details.');
-                      } finally {
-                        setIsAuthLoading(false);
-                      }
-                    }}>
-                       {authModal.type === 'signup' && (
-                         <div className="space-y-2 mb-6">
-                           <label className="text-xs font-bold text-slate-700 uppercase tracking-wide ml-1">Full Name</label>
-                           <div className="relative group">
-                               <input 
-                                 required 
-                                 type="text" 
-                                 placeholder="John Doe" 
-                                 value={signupData.name}
-                                 onChange={(e) => setSignupData({...signupData, name: e.target.value})}
-                                 className="w-full h-12 md:h-14 px-4 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-4 focus:ring-slate-100 transition-all placeholder:text-slate-400" 
-                               />
-                           </div>
-                         </div>
-                       )}
-
-                       <div className="space-y-2 mb-4">
-                          <label className="text-xs font-bold text-slate-700 uppercase tracking-wide ml-1">
-                            {authModal.type === 'forgot_password' ? 'Account Email' : 'Email Address'}
-                          </label>
-                          <div className="relative group">
-                             <input 
-                                required 
-                                type="email" 
-                                placeholder="name@example.com" 
-                                value={authModal.type === 'signup' ? signupData.email : signinData.email}
-                                onChange={(e) => authModal.type === 'signup' 
-                                  ? setSignupData({...signupData, email: e.target.value})
-                                  : setSigninData({...signinData, email: e.target.value})}
-                                className="w-full h-12 md:h-14 px-4 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-4 focus:ring-slate-100 transition-all placeholder:text-slate-400" 
-                             />
-                          </div>
-                       </div>
-
-                       {authModal.type === 'signup' && (
-                          <div className="space-y-2">
-                             <label className="text-xs font-bold text-slate-700 uppercase tracking-wide ml-1">Phone Number</label>
-                             <div className="relative group flex items-center">
-                                <div className="absolute left-4 text-sm font-medium text-slate-500 border-r border-slate-200 pr-3">+91</div>
-                                <input 
-                                  required 
-                                  type="tel" 
-                                  placeholder="98765 00000" 
-                                  value={signupData.phone}
-                                  maxLength={11} // 10 digits + 1 space
-                                  disabled={isPhoneVerified}
-                                  onChange={(e) => {
-                                    let val = e.target.value.replace(/\D/g, ''); // Remove non-digits
-                                    if (val.length > 10) val = val.slice(0, 10);
-                                    let formatted = val;
-                                    if (val.length > 5) formatted = val.slice(0, 5) + ' ' + val.slice(5);
-                                    setSignupData({...signupData, phone: formatted});
-                                  }}
-                                  className={`w-full h-12 md:h-14 pl-[72px] pr-[100px] bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-4 focus:ring-slate-100 transition-all placeholder:text-slate-400 ${isPhoneVerified ? 'opacity-70 bg-slate-50' : ''}`}
-                                />
-                                <div className="absolute right-2 flex items-center">
-                                  {isPhoneVerified ? (
-                                     <span className="text-green-600 font-bold text-xs uppercase px-2">Verified ✓</span>
-                                  ) : (
-                                     <button 
-                                       type="button" 
-                                       disabled={isAuthLoading || signupData.phone.replace(/\D/g, '').length !== 10}
-                                       onClick={async () => {
-                                          try {
-                                            setIsAuthLoading(true);
-                                            setAuthError('');
-                                            const cleanPhone = signupData.phone.replace(/\D/g, '');
-                                            const phone = '+91' + cleanPhone;
-                                            
-                                            const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
-                                            const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
-                                            const checkRes = await fetch(`${baseUrl}/auth/check-phone`, {
-                                               method: 'POST',
-                                               headers: { 'Content-Type': 'application/json' },
-                                               body: JSON.stringify({ phone })
-                                            });
-                                            const checkData = await checkRes.json();
-                                            if (!checkRes.ok) throw new Error(checkData.message || 'This number is already in use');
-                                      
-                                            const token = await account.createPhoneToken(ID.unique(), phone);
-                                            setAuthUserId(token.userId);
-                                            setShowPhoneOtp(true);
-                                          } catch (e: any) {
-                                            setAuthError(e.message || 'Failed to send OTP.');
-                                          } finally {
-                                            setIsAuthLoading(false);
-                                          }
-                                       }}
-                                       className="px-3 py-2 bg-slate-900 text-white text-[10px] font-bold rounded-lg uppercase hover:bg-slate-800 disabled:opacity-50"
-                                     >
-                                       Verify
-                                     </button>
-                                  )}
-                                </div>
-                             </div>
-                             
-                             {showPhoneOtp && !isPhoneVerified && (
-                               <div className="mt-2 p-3 md:p-4 bg-slate-50 rounded-xl border border-slate-100 flex flex-col md:flex-row md:items-center gap-3">
-                                  <label className="text-xs font-semibold text-slate-600 flex-shrink-0">Verification Code</label>
-                                  <div className="flex gap-2 flex-1">
-                                     <input 
-                                        type="text"
-                                        placeholder="6-digit OTP"
-                                        value={inlineOtp}
-                                        maxLength={6}
-                                        onChange={(e) => setInlineOtp(e.target.value.replace(/\D/g, ''))}
-                                        className="flex-1 w-full min-w-0 h-10 px-3 bg-white border border-slate-200 rounded-lg text-sm text-center tracking-[0.2em] font-bold outline-none focus:border-slate-400"
-                                     />
-                                     <button 
-                                       type="button"
-                                       disabled={inlineOtp.length !== 6 || isAuthLoading}
-                                       onClick={async () => {
-                                          try {
-                                            setIsAuthLoading(true);
-                                            setAuthError('');
-                                            await account.updatePhoneSession(authUserId, inlineOtp);
-                                            setIsPhoneVerified(true);
-                                            setShowPhoneOtp(false);
-                                          } catch (e: any) {
-                                            setAuthError(e.message || 'Invalid OTP code.');
-                                          } finally {
-                                            setIsAuthLoading(false);
-                                          }
-                                       }}
-                                       className="px-4 bg-slate-900 text-white font-bold text-[10px] uppercase rounded-lg disabled:opacity-50 flex-shrink-0"
-                                     >
-                                        Confirm
-                                     </button>
-                                  </div>
-                               </div>
-                             )}
-                          </div>
-                       )}
-
-                       {authModal.type !== 'forgot_password' && (
-                         <div className="space-y-2">
-                            <div className="flex justify-between items-center px-1">
-                               <label className="text-xs font-bold text-slate-700 uppercase tracking-wide">Password</label>
-                               {authModal.type === 'signup' && signupData.password && <span className={`${pwStrength.color} text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase`}>{pwStrength.label}</span>}
-                               {authModal.type === 'signin' && <button type="button" onClick={() => setAuthModal({...authModal, type: 'forgot_password'})} className="text-[#f43f5e] font-semibold text-sm hover:underline">Forgot password?</button>}
-                            </div>
-                            <div className="relative group">
-                               <input 
-                                required 
-                                type={showPassword ? "text" : "password"} 
-                                placeholder="••••••••" 
-                                value={authModal.type === 'signup' ? signupData.password : signinData.password}
-                                onChange={(e) => authModal.type === 'signup' 
-                                  ? setSignupData({...signupData, password: e.target.value})
-                                  : setSigninData({...signinData, password: e.target.value})}
-                                className="w-full h-12 md:h-14 px-4 pr-12 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-4 focus:ring-slate-100 transition-all placeholder:text-slate-400" 
-                               />
-                               <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
-                                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                               </button>
-                            </div>
-                         </div>
-                       )}
-
-                       {authError && (
-                           <p className="text-[10px] text-center text-pd-red font-bold uppercase tracking-widest mt-4">{authError}</p>
-                        )}
-                        
-                        {authSuccess && (
-                           <div className="mt-4 p-4 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center">
-                             <p className="text-[11px] text-center text-emerald-600 font-bold uppercase tracking-wide leading-relaxed">{authSuccess}</p>
-                           </div>
-                        )}
-
-                        <button 
-                         type="submit" 
-                         disabled={isAuthLoading}
-                         className="w-full h-12 md:h-14 mt-2 bg-[#f43f5e] hover:bg-[#e11d48] text-white rounded-xl font-semibold text-base shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
-                        >
-                          {isAuthLoading ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <>{authModal.type === 'signin' ? 'Sign In' : (authModal.type === 'forgot_password' ? 'Send Reset Link' : 'Sign Up')}</>}
-                        </button>
-
-                        {authModal.type !== 'forgot_password' && (
-                          <>
-                            <div className="flex items-center gap-4 my-6">
-                               <div className="flex-1 border-t border-slate-200"></div>
-                               <span className="text-xs font-semibold text-slate-400 uppercase tracking-widest">Or continue with</span>
-                               <div className="flex-1 border-t border-slate-200"></div>
-                            </div>
-
-                            <button 
-                             type="button" 
-                             onClick={handleGoogleLogin}
-                             className="w-full h-14 md:h-16 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase tracking-[0.1em] shadow-sm flex items-center justify-center gap-3 transition-all hover:bg-slate-50 active:scale-95"
-                            >
-                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M22.56 12.25C22.56 11.47 22.49 10.72 22.36 10H12V14.26H17.92C17.67 15.63 16.89 16.79 15.73 17.57V20.34H19.29C21.37 18.42 22.56 15.6 22.56 12.25Z" fill="#4285F4"/>
-                                <path d="M12 23C14.97 23 17.46 22.02 19.29 20.34L15.73 17.57C14.74 18.23 13.48 18.63 12 18.63C9.13 18.63 6.7 16.7 5.82 14.1H2.15V16.94C3.96 20.54 7.69 23 12 23Z" fill="#34A853"/>
-                                <path d="M5.82 14.1C5.59 13.44 5.46 12.73 5.46 12C5.46 11.27 5.59 10.56 5.82 9.9V7.06H2.15C1.4 8.56 1 10.24 1 12C1 13.76 1.4 15.44 2.15 16.94L5.82 14.1Z" fill="#FBBC05"/>
-                                <path d="M12 5.38C13.62 5.38 15.06 5.93 16.2 7.02L19.38 3.84C17.45 2.04 14.96 1 12 1C7.69 1 3.96 3.46 2.15 7.06L5.82 9.9C6.7 7.3 9.13 5.38 12 5.38Z" fill="#EA4335"/>
-                              </svg>
-                              Continue with Google
-                            </button>
-                          </>
-                        )}
-
-                       <p className="text-center text-sm text-slate-500 mt-6">
-                          {authModal.type === 'signin' ? "Don't have an account?" : (authModal.type === 'forgot_password' ? "Remember your password?" : "Already have an account?")}
-                          <button 
-                            type="button"
-                            onClick={() => setAuthModal({...authModal, type: authModal.type === 'signin' ? 'signup' : 'signin'})}
-                            className="text-slate-900 font-bold ml-2 hover:underline"
-                          >
-                             {authModal.type === 'signin' ? "Sign up" : "Sign in"}
-                          </button>
-                       </p>
-                    </form>
-                    )}
-                 </div>
-              </div>
+                    <MobileOtpAuthForm
+                      onSuccess={() => setAuthModal({ ...authModal, isOpen: false })}
+                      onGoogleLogin={handleGoogleLogin}
+                    />
+                    </motion.div>
+                  </AnimatePresence>
+               </div>
             </motion.div>
           </div>
         )}

@@ -1173,3 +1173,211 @@ exports.checkLocationCapacity = async (req, res) => {
         return res.status(500).json({ status: 'error', message: error.message });
     }
 };
+
+// Engine A: General Inquiry Distribution (explicitly selected pincodes only)
+exports.submitGeneralInquiry = async (req, res) => {
+    try {
+        const {
+            userId,
+            customerName,
+            customerEmail = '',
+            customerPhone,
+            eventType,
+            guestCapacity,
+            eventDate,
+            budget = '',
+            selectedPincodes = [],
+            requirementNotes = '',
+        } = req.body || {};
+
+        if (!userId || !customerName || !customerPhone || !eventType || !guestCapacity || !eventDate) {
+            return res.status(400).json({ status: 'error', message: 'Missing required inquiry fields.' });
+        }
+
+        const validPincodes = Array.isArray(selectedPincodes)
+            ? [...new Set(selectedPincodes.map((p) => String(p).trim()).filter((p) => /^\d{6}$/.test(p)))]
+            : [];
+
+        if (validPincodes.length === 0) {
+            return res.status(400).json({ status: 'error', message: 'Please select at least one valid 6-digit pincode.' });
+        }
+
+        const inquiryId = `INQ-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const createdAt = new Date().toISOString();
+
+        const parsedGuests = parseInt(String(guestCapacity).split('-')[0], 10) || 0;
+        const notesText = `InquiryID: ${inquiryId} | Type: general | UserID: ${userId} | Date: ${eventDate} | Budget: ${budget || 'Any'} | Pincodes: ${validPincodes.join(', ')}${requirementNotes ? ` | Notes: ${requirementNotes}` : ''}`;
+
+        // 1. Save master inquiry in Appwrite LEADS_COLLECTION_ID
+        await databases.createDocument(
+            DATABASE_ID,
+            LEADS_COLLECTION_ID,
+            ID.unique(),
+            {
+                venueId: 'general_inquiry',
+                name: customerName,
+                phone: customerPhone,
+                email: customerEmail || '',
+                eventType,
+                guests: parsedGuests,
+                notes: notesText,
+                status: 'New',
+                createdAt,
+            }
+        );
+
+        // 2. Fetch venues matching ONLY the explicitly selected pincodes
+        let matchedVenues = [];
+        try {
+            const venueRes = await databases.listDocuments(
+                DATABASE_ID,
+                VENUES_COLLECTION_ID,
+                [Query.equal('pincode', validPincodes), Query.limit(100)]
+            );
+            matchedVenues = (venueRes.documents || []).filter(
+                (v) =>
+                    v.status !== 'inactive' &&
+                    v.isActive !== false &&
+                    (v.isPaid === true ||
+                        (v.plan && String(v.plan).toLowerCase() !== 'free') ||
+                        v.subscriptionStatus === 'active')
+            );
+        } catch (venueErr) {
+            console.error('Error querying venues by pincode:', venueErr);
+        }
+
+        // 3. Create distribution lead records for each matched venue
+        let distributedCount = 0;
+        for (const venue of matchedVenues) {
+            try {
+                await databases.createDocument(
+                    DATABASE_ID,
+                    LEADS_COLLECTION_ID,
+                    ID.unique(),
+                    {
+                        venueId: venue.$id,
+                        name: customerName,
+                        phone: customerPhone,
+                        email: customerEmail || '',
+                        eventType,
+                        guests: parsedGuests,
+                        notes: `${notesText} | Venue: ${venue.name || venue.venueName || venue.$id} (${venue.pincode || ''})`,
+                        status: 'New',
+                        createdAt,
+                    }
+                );
+                distributedCount += 1;
+            } catch (distErr) {
+                console.error(`Failed to distribute lead to venue ${venue.$id}:`, distErr);
+            }
+        }
+
+        return res.status(201).json({
+            status: 'success',
+            inquiryId,
+            inquiryType: 'general',
+            matchedVenuesCount: distributedCount,
+            eventType,
+            guestCapacity,
+            eventDate,
+            budget,
+            selectedPincodes: validPincodes,
+            customerName,
+            customerEmail,
+            customerPhone,
+            requirementNotes,
+            createdAt,
+        });
+    } catch (error) {
+        console.error('Error in submitGeneralInquiry:', error);
+        return res.status(500).json({ status: 'error', message: error.message });
+    }
+};
+
+// Engine B: Dedicated Venue Inquiry Distribution (target_venue_id only)
+exports.submitDedicatedInquiry = async (req, res) => {
+    try {
+        const {
+            userId,
+            targetVenueId,
+            venueName = '',
+            venueSlug = '',
+            customerName,
+            customerEmail = '',
+            customerPhone,
+            eventType,
+            guestCount,
+            eventDate,
+            requirementNotes = '',
+            sourceUrl = '',
+        } = req.body || {};
+
+        if (!userId || !targetVenueId || !customerName || !customerPhone || !eventType || !guestCount || !eventDate) {
+            return res.status(400).json({ status: 'error', message: 'Missing required dedicated inquiry fields.' });
+        }
+
+        const inquiryId = `VEN-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        const createdAt = new Date().toISOString();
+
+        // Confirm target venue exists, is active, and has an active paid plan
+        let resolvedVenueName = venueName;
+        let venuePincode = '';
+        try {
+            const venueDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, targetVenueId);
+            if (venueDoc) {
+                const isPaidVenue =
+                    venueDoc.isPaid === true ||
+                    (venueDoc.plan && String(venueDoc.plan).toLowerCase() !== 'free') ||
+                    venueDoc.subscriptionStatus === 'active';
+                if (!isPaidVenue || venueDoc.status === 'inactive' || venueDoc.isActive === false) {
+                    return res.status(403).json({
+                        status: 'error',
+                        message: 'This venue is not currently eligible to receive direct leads. Please submit a General Inquiry instead.',
+                    });
+                }
+                resolvedVenueName = venueDoc.name || venueDoc.venueName || venueName;
+                venuePincode = venueDoc.pincode || '';
+            }
+        } catch (venueErr) {
+            console.error(`Target venue lookup failed for ${targetVenueId}:`, venueErr);
+        }
+
+        await databases.createDocument(
+            DATABASE_ID,
+            LEADS_COLLECTION_ID,
+            ID.unique(),
+            {
+                venueId: targetVenueId,
+                name: customerName,
+                phone: customerPhone,
+                email: customerEmail || '',
+                eventType,
+                guests: parseInt(String(guestCount), 10) || 0,
+                notes: `InquiryID: ${inquiryId} | Type: venue_specific | UserID: ${userId} | Venue: ${resolvedVenueName} | Date: ${eventDate}${venuePincode ? ` | Pincode: ${venuePincode}` : ''}${requirementNotes ? ` | Notes: ${requirementNotes}` : ''}`,
+                status: 'New',
+                createdAt,
+            }
+        );
+
+        return res.status(201).json({
+            status: 'success',
+            inquiryId,
+            inquiryType: 'venue_specific',
+            targetVenueId,
+            venueName: resolvedVenueName,
+            venueSlug,
+            eventType,
+            guestCount,
+            eventDate,
+            customerName,
+            customerEmail,
+            customerPhone,
+            requirementNotes,
+            sourceUrl,
+            createdAt,
+        });
+    } catch (error) {
+        console.error('Error in submitDedicatedInquiry:', error);
+        return res.status(500).json({ status: 'error', message: error.message });
+    }
+};

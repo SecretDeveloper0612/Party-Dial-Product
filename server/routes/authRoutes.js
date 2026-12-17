@@ -15,5 +15,6 @@ router.post('/check-phone', authController.checkPhone);
 
 
 router.post("/check-email-role", authController.checkEmailRole);
+router.post("/otp-guard", authController.otpGuard);
 
 module.exports = router;

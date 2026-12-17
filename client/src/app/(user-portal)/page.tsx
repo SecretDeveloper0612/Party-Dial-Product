@@ -4,6 +4,9 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import HeroCarousel from '@/shared/components/home/HeroCarousel';
+import ExploreCategories from '@/shared/components/home/ExploreCategories';
+import HostYourOwnParty from '@/shared/components/home/HostYourOwnParty';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay } from 'swiper/modules';
@@ -422,302 +425,13 @@ export default function Home() {
 
 
   return (
-    <main className="min-h-screen">
+    <main className="min-h-screen bg-white">
       {/* HERO SECTION */}
-      <section className="relative pt-32 md:pt-40 pb-16 px-4 md:px-6 overflow-hidden min-h-[90vh] flex flex-col justify-start">
+      <HeroCarousel />
+
+      {/* EXPLORE BY CATEGORY */}
+      <ExploreCategories />
         
-        {/* Background Slideshow */}
-        <div className="absolute inset-0 z-0">
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={currentSlide}
-              initial={{ opacity: 0, scale: 1.05 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 1.5, ease: "easeInOut" }}
-              className="absolute inset-0 bg-cover bg-center"
-              style={{ backgroundImage: `url(${heroImages[currentSlide]})` }}
-            />
-          </AnimatePresence>
-          {/* Dark Overlay for Text Readability */}
-          <div className="absolute inset-0 bg-black/40 z-10 pointer-events-none" />
-          <div className="absolute inset-0 bg-gradient-to-r from-pd-pink/40 to-pd-purple/40 z-10 pointer-events-none" />
-        </div>
-
-        <div className="max-w-6xl mx-auto relative z-10 w-full text-center mt-0">
-            {/* Hero Text */}
-            <div className="inline-block mb-6 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 shadow-sm">
-                <span className="text-xs md:text-sm font-bold text-white uppercase tracking-wider">
-                India&apos;s #1 Venue Booking Platform
-                </span>
-            </div>
-
-            <h1 className="text-4xl md:text-5xl lg:text-[64px] font-semibold text-white tracking-tight leading-[1.1] mb-6 drop-shadow-lg" style={{ fontFamily: 'Poppins, sans-serif' }}>
-                Find the Perfect Venue for Your Event
-            </h1>
-
-            <p className="text-base md:text-lg text-slate-200 mb-10 max-w-2xl mx-auto leading-relaxed font-medium drop-shadow-md">
-                Get free customized quotes from top venues in minutes. Direct connections. Zero brokerage. Beautiful memories.
-            </p>
-
-            {/* HORIZONTAL SEARCH WIDGET */}
-            <div className="max-w-5xl mx-auto bg-white rounded-[32px] p-2 md:p-3 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)] border border-slate-100 relative mt-8 z-50">
-              
-              {/* Tabs */}
-              <div className="flex items-center gap-2 mb-2 px-2 pt-2 border-b border-slate-100 pb-2">
-                 <button onClick={() => setActiveTab('standard')} className={`px-5 py-2.5 rounded-full text-sm font-bold transition-all ${activeTab === 'standard' ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}>
-                    <span className="flex items-center gap-2">
-                       <MapPin size={16} /> Locations & Dates
-                    </span>
-                 </button>
-                 <button onClick={() => setActiveTab('ai')} className={`px-5 py-2.5 rounded-full text-sm font-bold transition-all ${activeTab === 'ai' ? 'bg-pd-pink/10 text-pd-pink' : 'text-slate-500 hover:text-slate-800'}`}>
-                    <span className="flex items-center gap-2">
-                       Ask AI
-                    </span>
-                 </button>
-              </div>
-
-              {/* Standard Search Fields */}
-              {activeTab === 'standard' && (
-                <div className="flex flex-col md:flex-row items-center gap-2 md:gap-0 bg-slate-50 rounded-[24px] p-2">
-                  
-                  {/* Event Type */}
-                  <div className="relative w-full md:w-[22%]" ref={eventDropdownRef}>
-                    <button type="button" onClick={() => setIsEventDropdownOpen(!isEventDropdownOpen)} className="w-full text-left h-[60px] px-4 rounded-xl hover:bg-slate-100 transition-colors flex flex-col justify-center">
-                       <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Event Type</span>
-                       <span className={`text-sm font-bold truncate ${formData.eventType ? 'text-slate-900' : 'text-slate-500'}`}>
-                         {formData.eventType || "Any Event"}
-                       </span>
-                    </button>
-                    <AnimatePresence>
-                      {isEventDropdownOpen && (
-                        <div className="absolute top-[calc(100%+8px)] left-0 w-64 bg-white border border-slate-100 rounded-2xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] z-40 py-2 max-h-64 overflow-y-auto custom-scrollbar text-left">
-                          {categories.map((cat, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => {
-                                setFormData({ ...formData, eventType: cat.name });
-                                setIsEventDropdownOpen(false);
-                              }}
-                              className={`w-full text-left px-5 py-3 text-sm font-bold transition-all flex items-center gap-3 hover:bg-slate-50 ${formData.eventType === cat.name ? 'text-pd-red bg-pd-red/[0.04]' : 'text-slate-600 hover:text-slate-900'}`}
-                            >
-                              <span className="text-xl opacity-80">{cat.icon}</span>
-                              {cat.name}
-                              {formData.eventType === cat.name && <CheckCircle2 size={16} className="ml-auto text-pd-red" />}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                  
-                  <div className="hidden md:block w-px h-10 bg-slate-200" />
-                  
-                  {/* City / Location */}
-                  <div className="relative w-full md:w-[28%]" ref={locationRef}>
-                    <div className="w-full h-[60px] px-4 rounded-xl hover:bg-slate-100 transition-colors flex flex-col justify-center cursor-text" onClick={() => {}}>
-                       <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider text-left">Location</span>
-                       
-                       <div className="flex items-center gap-1 w-full overflow-x-auto custom-scrollbar no-scrollbar py-0.5">
-                         {formData.locations.map((loc, i) => (
-                            <div key={i} className="flex items-center gap-1 bg-white border border-slate-200 text-slate-800 px-2 py-0.5 rounded-lg text-xs font-bold shrink-0">
-                              <span>{loc.display.split('-')[0]}</span>
-                              <button onClick={(e) => { e.stopPropagation(); removeLocation(loc.display); }} className="text-slate-400 hover:text-pd-red">
-                                <X size={12} />
-                              </button>
-                            </div>
-                         ))}
-                         <input
-                           type="text"
-                           placeholder={formData.locations.length === 0 ? "Where are you going?" : "Add..."}
-                           value={locationInput}
-                           onChange={(e) => {
-                             setLocationInput(e.target.value);
-                             setShowSuggestions(true);
-                           }}
-                           onFocus={() => setShowSuggestions(true)}
-                           className="flex-1 bg-transparent border-none text-sm font-bold text-slate-800 outline-none min-w-[100px] placeholder:text-slate-500 placeholder:font-medium p-0 m-0 focus:ring-0 focus:outline-none"
-                           style={{ boxShadow: 'none' }}
-                         />
-                       </div>
-                    </div>
-
-                    <AnimatePresence>
-                      {showSuggestions && (locationInput.length >= 3) && (suggestions.length > 0 || isLoadingLocations) && (
-                        <div className="absolute top-[calc(100%+8px)] left-0 w-72 bg-white border border-slate-100 rounded-2xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] z-40 max-h-64 overflow-y-auto custom-scrollbar text-left">
-                          {isLoadingLocations ? (
-                            <div className="p-6 flex justify-center items-center gap-3 text-sm text-slate-500 font-bold">
-                              <div className="w-4 h-4 border-2 border-pd-purple border-t-transparent rounded-full animate-spin" /> Searching...
-                            </div>
-                          ) : (
-                            suggestions.map((s, i) => (
-                              s.isError ? (
-                                <div key={i} className="p-4 text-center text-xs text-pd-red font-black uppercase tracking-widest bg-pd-red/5 m-2 rounded-xl">
-                                  {s.message}
-                                </div>
-                              ) : (
-                                <button
-                                  key={i}
-                                  onClick={() => addLocation(s)}
-                                  className="w-full text-left px-5 py-3 hover:bg-slate-50 text-sm font-bold text-slate-800 transition-colors border-b border-slate-50 last:border-none flex items-center justify-between group"
-                                >
-                                  <span className="group-hover:text-pd-purple transition-colors">{s.display}</span>
-                                  <span className="text-[10px] text-slate-400 uppercase font-black bg-slate-100 px-2 py-1 rounded-md">{s.state}</span>
-                                </button>
-                              )
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  <div className="hidden md:block w-px h-10 bg-slate-200" />
-
-                  {/* Event Date */}
-                  <div className="relative w-full md:w-[15%]" ref={datePickerContainerRef}>
-                     <div 
-                        className="w-full h-[60px] px-4 rounded-xl hover:bg-slate-100 transition-colors flex flex-col justify-center relative cursor-pointer"
-                        onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
-                     >
-                        <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider text-left">Date</span>
-                        <div className="relative w-full">
-                          {/* Display Layer */}
-                          <div className={`text-sm truncate text-left pointer-events-none ${formData.date ? 'text-slate-900 font-bold' : 'text-slate-800 font-bold'}`}>
-                            {formData.date ? new Date(formData.date).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add dates'}
-                          </div>
-                        </div>
-                     </div>
-                     
-                     <AnimatePresence>
-                       {isDatePickerOpen && (
-                         <motion.div
-                           initial={{ opacity: 0, y: -10 }}
-                           animate={{ opacity: 1, y: 0 }}
-                           exit={{ opacity: 0, y: -10 }}
-                           transition={{ duration: 0.2 }}
-                           className="absolute top-[100%] left-0 z-50"
-                         >
-                           <CustomDatePicker 
-                             selectedDate={formData.date}
-                             onChange={(date) => setFormData({ ...formData, date })}
-                             onClose={() => setIsDatePickerOpen(false)}
-                           />
-                         </motion.div>
-                       )}
-                     </AnimatePresence>
-                  </div>
-
-                  <div className="hidden md:block w-px h-10 bg-slate-200" />
-
-                  {/* Guest Count */}
-                  <div className="relative w-full md:w-[15%]" ref={guestDropdownRef}>
-                     <div 
-                        className="w-full h-[60px] px-4 rounded-xl hover:bg-slate-100 transition-colors flex flex-col justify-center relative cursor-pointer"
-                        onClick={() => setIsGuestDropdownOpen(!isGuestDropdownOpen)}
-                     >
-                        <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider text-left">Guests</span>
-                        <div className="flex items-center justify-between">
-                          <span className={`text-sm truncate font-bold ${formData.guests ? 'text-slate-900' : 'text-slate-800'}`}>
-                            {formData.guests || 'Capacity'}
-                          </span>
-                          <ChevronDown size={14} className="text-slate-400" />
-                        </div>
-                     </div>
-                     
-                     <AnimatePresence>
-                       {isGuestDropdownOpen && (
-                         <motion.div
-                           initial={{ opacity: 0, y: -10 }}
-                           animate={{ opacity: 1, y: 0 }}
-                           exit={{ opacity: 0, y: -10 }}
-                           transition={{ duration: 0.2 }}
-                           className="absolute top-[100%] left-0 z-50 w-48 bg-white border border-slate-100 rounded-[24px] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] py-4 flex flex-col"
-                         >
-                           {['0-50', '50-100', '100-200', '200-500', '500-1000', '1000-2000', '2000-5000', '5000+'].map(capacity => (
-                             <button
-                               key={capacity}
-                               type="button"
-                               onClick={(e) => {
-                                 e.stopPropagation();
-                                 setFormData({ ...formData, guests: capacity });
-                                 setIsGuestDropdownOpen(false);
-                               }}
-                               className={`px-6 py-2.5 text-left text-sm font-bold transition-colors ${
-                                 formData.guests === capacity ? 'text-pd-pink bg-pd-pink/5' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-                               }`}
-                             >
-                               {capacity}
-                             </button>
-                           ))}
-                         </motion.div>
-                       )}
-                     </AnimatePresence>
-                  </div>
-
-                  {/* Search Button */}
-                  <div className="w-full md:w-[20%] p-1">
-                    <button onClick={handleSearch} className="w-full h-[52px] bg-pd-pink text-white rounded-[16px] font-black text-sm uppercase tracking-wider hover:bg-pd-red transition-all flex items-center justify-center gap-2 shadow-lg shadow-pd-pink/30 hover:shadow-pd-pink/40 hover:-translate-y-0.5">
-                      <Search size={18} /> Search
-                    </button>
-                  </div>
-
-                </div>
-              )}
-              
-              {/* AI Search Field */}
-              {activeTab === 'ai' && (
-                 <div className="flex flex-col md:flex-row items-center gap-2 md:gap-0 bg-slate-50 rounded-[24px] p-2">
-                   <div className="flex-1 w-full flex items-center gap-3 px-4 h-[60px]">
-                      
-                      <input 
-                         type="text" 
-                         value={aiQuery}
-                         onChange={(e) => setAiQuery(e.target.value)}
-                         placeholder="e.g. Find a wedding venue in Delhi for 500 guests under 20 lakhs" 
-                         className="w-full bg-transparent border-none outline-none text-slate-800 text-sm md:text-base font-medium placeholder:text-slate-400 focus:ring-0"
-                      />
-                   </div>
-                   <div className="w-full md:w-auto p-1 shrink-0">
-                     <button 
-                       onClick={() => {
-                         if (aiQuery) {
-                           window.location.href = `/venues?aiQuery=${encodeURIComponent(aiQuery)}`;
-                         }
-                       }}
-                       className="w-full md:w-auto px-8 h-[52px] bg-linear-to-r from-pd-purple to-pd-blue text-white rounded-[16px] font-black text-sm uppercase tracking-wider hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg shadow-pd-purple/30 hover:-translate-y-0.5"
-                     >
-                       Ask AI
-                     </button>
-                   </div>
-                 </div>
-              )}
-            </div>
-
-            {/* Social Proof */}
-            <div className="mt-12 flex justify-center">
-                <div className="inline-flex flex-col sm:flex-row items-center gap-4 text-sm font-bold text-slate-700 bg-white/40 p-3 rounded-full border border-white/60 shadow-sm px-6">
-                  <div className="flex -space-x-3 shrink-0">
-                    {[1, 2, 3, 4, 5].map(i => (
-                      <div key={i} className="w-8 h-8 rounded-full border-2 border-white bg-slate-200 overflow-hidden shadow-sm">
-                        <img src={`https://i.pravatar.cc/100?u=${i}`} alt="user" className="w-full h-full object-cover" />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-0.5 text-amber-400">
-                      {[1, 2, 3, 4, 5].map(star => <Star key={star} size={12} fill="currentColor" />)}
-                    </div>
-                    <span className="leading-tight text-slate-800">Trusted by <span className="text-pd-purple font-black">50,000+</span> happy hosts</span>
-                  </div>
-                </div>
-            </div>
-        </div>
-      </section>
-
-
-
 
       {/* TOP VENUES NEAR YOU */}
       <section className="py-24 px-6 lg:px-12 bg-slate-50">
@@ -779,6 +493,9 @@ export default function Home() {
           </Swiper>
         </div>
       </section>
+
+      {/* HOST YOUR OWN PARTY */}
+      <HostYourOwnParty />
 
       {/* FEATURED SERVICES / VENDORS */}
       <section className="py-24 px-6 lg:px-12 bg-slate-50 relative overflow-hidden">
@@ -1089,23 +806,31 @@ export default function Home() {
                 { name: "Priya Sharma", text: "The aesthetic of the venues I found through PartyDial was incredible. Perfect for my content and within budget!", avatar: "https://randomuser.me/api/portraits/women/45.jpg" },
                 { name: "Vikram Singh", text: "Professional service and transparent pricing. No hidden costs. Best platform for premium venue discovery.", avatar: "https://randomuser.me/api/portraits/men/63.jpg" }
               ].map((t, i) => (
-                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[420px] shrink-0">
-                  <div className="w-full h-[300px] bg-white rounded-3xl p-8 border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative group hover:-translate-y-2 transition-all duration-500 hover:shadow-xl hover:shadow-pd-pink/10 hover:border-pd-pink/20 whitespace-normal flex flex-col cursor-grab active:cursor-grabbing">
-                    <div className="absolute top-6 right-8 opacity-20 group-hover:opacity-100 group-hover:text-pd-pink transition-all duration-500 transform group-hover:rotate-12 group-hover:scale-110 pointer-events-none">
-                      <Quote size={48} fill="currentColor" className="text-slate-300 group-hover:text-pd-pink" />
+                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[400px] shrink-0">
+                  <div className="w-full h-full min-h-[220px] bg-white rounded-2xl p-6 md:p-7 border border-slate-200/70 shadow-[0_4px_24px_rgb(0,0,0,0.03)] relative group hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl hover:shadow-pd-pink/10 hover:border-pd-pink/30 whitespace-normal flex flex-col justify-between cursor-grab active:cursor-grabbing overflow-hidden">
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-linear-to-r from-pd-pink via-purple-500 to-pd-blue opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="absolute top-5 right-6 opacity-15 group-hover:opacity-35 group-hover:text-pd-pink transition-all duration-300 pointer-events-none">
+                      <Quote size={36} fill="currentColor" className="text-slate-300 group-hover:text-pd-pink" />
                     </div>
 
-                    <div className="flex items-center gap-4 mb-6 relative z-10">
-                      <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md group-hover:border-pd-pink transition-colors duration-500 relative shrink-0">
-                        <img src={t.avatar} alt={t.name} className="w-full h-full object-cover pointer-events-none" />
+                    <div>
+                      <div className="flex items-center gap-1 text-amber-400 text-xs tracking-widest mb-3.5 select-none">
+                        ★★★★★
                       </div>
-                      <div>
-                        <h4 className="font-semibold text-slate-900 text-lg tracking-tight">{t.name}</h4>
+                      <p className="text-slate-600 font-normal leading-relaxed text-sm md:text-[15px] select-none relative z-10">
+                        &ldquo;{t.text}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-4 mt-5 border-t border-slate-100 relative z-10">
+                      <div className="w-9 h-9 rounded-full bg-linear-to-br from-pd-pink/15 to-purple-500/15 text-pd-pink font-bold text-sm flex items-center justify-center shrink-0 border border-pd-pink/20">
+                        {t.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-900 text-sm tracking-tight truncate">{t.name}</h4>
+                        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Verified Client</p>
                       </div>
                     </div>
-                    <p className="text-slate-500 font-medium leading-relaxed flex-1 text-sm md:text-base select-none relative z-10">
-                      &quot;{t.text}&quot;
-                    </p>
                   </div>
                 </div>
               )))}
@@ -1122,24 +847,31 @@ export default function Home() {
                 { name: "Sameer Khan", role: "Startup Founder", text: "Hosted our product launch party at a venue found here. The direct pricing feature helped us stay well within our bootstrap budget.", avatar: "9" },
                 { name: "Pooja Mehta", role: "Baby Shower", text: "Everything from finding the venue to booking was completely hassle-free. Absolutely highly recommend PartyDial to anyone!", avatar: "10" }
               ].map((t, i) => (
-                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[420px] shrink-0">
-                  <div className="w-full h-[300px] bg-white rounded-3xl p-8 border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] relative group hover:-translate-y-2 transition-all duration-500 hover:shadow-xl hover:shadow-pd-blue/10 hover:border-pd-blue/20 whitespace-normal flex flex-col cursor-grab active:cursor-grabbing">
-                    <div className="absolute top-6 right-8 opacity-20 group-hover:opacity-100 group-hover:text-pd-blue transition-all duration-500 transform group-hover:rotate-12 group-hover:scale-110 pointer-events-none">
-                      <Quote size={48} fill="currentColor" className="text-slate-300 group-hover:text-pd-blue" />
+                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[400px] shrink-0">
+                  <div className="w-full h-full min-h-[220px] bg-white rounded-2xl p-6 md:p-7 border border-slate-200/70 shadow-[0_4px_24px_rgb(0,0,0,0.03)] relative group hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl hover:shadow-pd-blue/10 hover:border-pd-blue/30 whitespace-normal flex flex-col justify-between cursor-grab active:cursor-grabbing overflow-hidden">
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-linear-to-r from-pd-blue via-purple-500 to-pd-pink opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="absolute top-5 right-6 opacity-15 group-hover:opacity-35 group-hover:text-pd-blue transition-all duration-300 pointer-events-none">
+                      <Quote size={36} fill="currentColor" className="text-slate-300 group-hover:text-pd-blue" />
                     </div>
 
-                    <div className="flex items-center gap-4 mb-6 relative z-10">
-                      <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md group-hover:border-pd-blue transition-colors duration-500 relative">
-                        <img src={`https://i.pravatar.cc/150?u=user${t.avatar}`} alt={t.name} className="w-full h-full object-cover pointer-events-none" />
+                    <div>
+                      <div className="flex items-center gap-1 text-amber-400 text-xs tracking-widest mb-3.5 select-none">
+                        ★★★★★
                       </div>
-                      <div>
-                        <h4 className="font-semibold text-slate-900 text-lg tracking-tight">{t.name}</h4>
-                        <p className="text-[10px] font-bold text-pd-blue uppercase tracking-widest">{t.role}</p>
+                      <p className="text-slate-600 font-normal leading-relaxed text-sm md:text-[15px] select-none relative z-10">
+                        &ldquo;{t.text}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-4 mt-5 border-t border-slate-100 relative z-10">
+                      <div className="w-9 h-9 rounded-full bg-linear-to-br from-pd-blue/15 to-purple-500/15 text-pd-blue font-bold text-sm flex items-center justify-center shrink-0 border border-pd-blue/20">
+                        {t.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-900 text-sm tracking-tight truncate">{t.name}</h4>
+                        <p className="text-[10px] font-bold text-pd-blue uppercase tracking-wider truncate">{t.role}</p>
                       </div>
                     </div>
-                    <p className="text-slate-500 font-medium leading-relaxed flex-1 text-sm md:text-base select-none relative z-10">
-                      &quot;{t.text}&quot;
-                    </p>
                   </div>
                 </div>
               )))}

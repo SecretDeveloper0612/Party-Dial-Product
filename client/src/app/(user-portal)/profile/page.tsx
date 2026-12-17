@@ -1,53 +1,66 @@
-"use client";
-import { useEffect, useState } from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { account } from '@/lib/appwrite';
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { account } from '@/lib/appwrite';
+import {
+  ArrowLeft,
+  User,
+  Mail,
+  Phone,
+  CheckCircle2,
+  LogOut,
+  Heart,
+  FileText,
+  Loader2,
+  Save,
+} from 'lucide-react';
 
 export default function ProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  
-  // Form State
   const [name, setName] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
 
   useEffect(() => {
     const fetchUser = async () => {
       try {
         const session = await account.get();
+        if (!session || (Array.isArray(session.labels) && session.labels.includes('vendor'))) {
+          setUser(null);
+          router.push('/');
+          return;
+        }
         setUser(session);
         setName(session.name || '');
-      } catch (error) {
+      } catch {
+        setUser(null);
         router.push('/');
       } finally {
         setIsLoading(false);
       }
     };
     fetchUser();
+    window.addEventListener('auth-change', fetchUser);
+    return () => window.removeEventListener('auth-change', fetchUser);
   }, [router]);
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    
+    if (!name.trim() || name.trim() === (user?.name || '')) return;
     setIsSaving(true);
-    setError('');
-    setSuccess('');
-    
+    setSaveMessage('');
     try {
-      await account.updateName(name);
-      setSuccess('Profile updated successfully!');
-      
+      const updated = await account.updateName(name.trim());
+      setUser(updated);
       window.dispatchEvent(new Event('auth-change'));
-      
-      setTimeout(() => setSuccess(''), 3000);
+      setSaveMessage('Profile updated successfully.');
+      setTimeout(() => setSaveMessage(''), 3000);
     } catch (err: any) {
-      setError(err.message || 'Failed to update profile.');
+      setSaveMessage(err?.message || 'Failed to update profile.');
     } finally {
       setIsSaving(false);
     }
@@ -56,112 +69,194 @@ export default function ProfilePage() {
   const handleLogout = async () => {
     try {
       await account.deleteSession('current');
-      window.dispatchEvent(new Event('auth-change'));
-      router.push('/');
-    } catch (error) {
-      console.error('Logout error:', error);
+    } catch {
+      // ignore
     }
+    setUser(null);
+    window.dispatchEvent(new Event('auth-change'));
+    router.push('/');
   };
 
   if (isLoading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-[#f5f5f7]">
-        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
+      <div className="min-h-[70vh] flex items-center justify-center bg-[#F8F9FA]">
+        <Loader2 size={28} className="animate-spin text-[#E11D47]" />
       </div>
     );
   }
 
   if (!user) return null;
 
+  const isChanged = name.trim() !== '' && name.trim() !== (user.name || '');
+
   return (
-    <div className="min-h-screen bg-[#f5f5f7] pb-24">
-      {/* Navbar / Header */}
-      <div className="sticky top-0 z-10 bg-[#f5f5f7]/80 backdrop-blur-xl border-b border-black/[0.05]">
-        <div className="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center text-blue-500 hover:opacity-70 transition-opacity">
-            <ArrowLeft size={22} strokeWidth={2} className="mr-1" />
-            <span className="text-[17px] font-medium tracking-tight">Home</span>
+    <main className="min-h-screen bg-[#F8F9FA] py-8 px-4 sm:px-6">
+      <div className="max-w-2xl mx-auto space-y-6">
+        {/* Top Navigation */}
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#777777] hover:text-[#202124] transition-colors"
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Home</span>
           </Link>
-          <span className="text-[17px] font-semibold tracking-tight text-slate-900 absolute left-1/2 -translate-x-1/2">Profile</span>
-          <div className="w-[60px]" /> {/* Spacer for centering */}
+          <span
+            className="text-sm font-semibold text-[#202124]"
+            style={{ fontFamily: 'Poppins, sans-serif' }}
+          >
+            My Profile
+          </span>
         </div>
-      </div>
 
-      <div className="max-w-xl mx-auto px-4 mt-12">
-        {/* Avatar Section */}
-        <div className="flex flex-col items-center mb-10">
-          <div className="w-28 h-28 rounded-full bg-gradient-to-tr from-slate-200 to-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.06)] flex items-center justify-center mb-5 border border-white">
-            <span className="text-4xl font-medium text-slate-700 tracking-tight">{name.charAt(0).toUpperCase()}</span>
+        {/* Profile Header Card */}
+        <div className="bg-white rounded-3xl border border-[#EAEAEA] shadow-[0_4px_20px_rgba(0,0,0,0.03)] overflow-hidden">
+          <div className="h-20 bg-gradient-to-r from-rose-50 via-pink-50 to-rose-50 border-b border-[#EAEAEA]" />
+          <div className="px-6 pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end gap-4">
+            <div className="w-20 h-20 rounded-2xl bg-white border-4 border-white shadow-md flex items-center justify-center text-2xl font-bold text-[#E11D47] bg-rose-50 shrink-0">
+              {user.name ? user.name.charAt(0).toUpperCase() : <User size={28} />}
+            </div>
+            <div className="flex-1 min-w-0 pt-1">
+              <h1
+                className="text-xl font-bold text-[#202124] truncate"
+                style={{ fontFamily: 'Poppins, sans-serif' }}
+              >
+                {user.name || 'PartyDial Guest'}
+              </h1>
+              <p className="text-sm text-[#777777] truncate">
+                {user.phone || user.email || 'Verified Account'}
+              </p>
+            </div>
           </div>
-          <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">{name}</h1>
-          <p className="text-[15px] text-slate-500 mt-1">{user.email}</p>
         </div>
 
-        {/* Form Section */}
-        <form onSubmit={handleUpdateProfile}>
-          <div className="bg-white rounded-[20px] shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden mb-8 border border-black/[0.02]">
-            
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
-              <label className="text-[15px] font-medium text-slate-900 w-32 shrink-0">Name</label>
-              <input 
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="flex-1 bg-transparent text-[17px] text-slate-700 outline-none placeholder:text-slate-300"
-                placeholder="Your full name"
-              />
-            </div>
+        {/* Account Details Form */}
+        <form
+          onSubmit={handleUpdateProfile}
+          className="bg-white rounded-3xl border border-[#EAEAEA] shadow-[0_4px_20px_rgba(0,0,0,0.03)] p-6 space-y-5"
+        >
+          <h2
+            className="text-base font-bold text-[#202124]"
+            style={{ fontFamily: 'Poppins, sans-serif' }}
+          >
+            Account Details
+          </h2>
 
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
-              <label className="text-[15px] font-medium text-slate-900 w-32 shrink-0">Email</label>
-              <input 
-                type="email"
-                value={user.email}
-                disabled
-                className="flex-1 bg-transparent text-[17px] text-slate-400 outline-none cursor-not-allowed"
-              />
-            </div>
-
-            <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
-              <label className="text-[15px] font-medium text-slate-900 w-32 shrink-0">Phone</label>
-              <div className="flex-1 flex items-center justify-between">
-                <input 
-                  type="tel"
-                  value={user.phone ? user.phone.replace('+91', '+91 ') : 'Not provided'}
-                  disabled
-                  className="w-full bg-transparent text-[17px] text-slate-400 outline-none cursor-not-allowed"
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#777777] uppercase tracking-wider mb-1.5">
+                Full Name
+              </label>
+              <div className="relative">
+                <User
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777]"
                 />
-                {user.phoneVerification && (
-                  <span className="text-[13px] font-medium text-green-500 bg-green-50 px-2 py-0.5 rounded-md ml-2 shrink-0">Verified</span>
-                )}
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="w-full h-11 pl-10 pr-4 bg-white border border-[#EAEAEA] rounded-xl text-sm font-medium text-[#202124] focus:outline-none focus:border-[#E11D47] transition-colors"
+                />
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-[#777777] uppercase tracking-wider mb-1.5">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777]"
+                />
+                <input
+                  type="email"
+                  readOnly
+                  value={user.email || 'Not provided'}
+                  className="w-full h-11 pl-10 pr-4 bg-[#F8F9FA] border border-[#EAEAEA] rounded-xl text-sm text-[#777777] cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#777777] uppercase tracking-wider mb-1.5">
+                Mobile Number
+              </label>
+              <div className="relative flex items-center">
+                <Phone
+                  size={16}
+                  className="absolute left-3.5 text-[#777777]"
+                />
+                <input
+                  type="text"
+                  readOnly
+                  value={user.phone || 'Not provided'}
+                  className="w-full h-11 pl-10 pr-24 bg-[#F8F9FA] border border-[#EAEAEA] rounded-xl text-sm text-[#202124] cursor-not-allowed"
+                />
+                {user.phoneVerification && (
+                  <span className="absolute right-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600 text-xs font-semibold">
+                    <CheckCircle2 size={12} />
+                    Verified
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
 
-          {error && <p className="text-[15px] text-red-500 text-center mb-6">{error}</p>}
-          {success && <p className="text-[15px] text-green-600 text-center mb-6">{success}</p>}
+          {saveMessage && (
+            <p className="text-xs font-medium text-emerald-600">{saveMessage}</p>
+          )}
 
-          <div className="flex flex-col gap-4">
-            <button 
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <button
               type="submit"
-              disabled={isSaving || name === user.name}
-              className="w-full bg-slate-900 hover:bg-black text-white rounded-2xl h-14 font-medium text-[17px] shadow-sm transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center"
+              disabled={!isChanged || isSaving}
+              className="flex-1 h-11 bg-[#E11D47] hover:bg-[#be123c] text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {isSaving ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : "Save Changes"}
+              {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              <span>Save Changes</span>
             </button>
-
-            <button 
+            <button
               type="button"
               onClick={handleLogout}
-              className="w-full bg-white text-red-500 hover:bg-red-50 border border-red-100 rounded-2xl h-14 font-medium text-[17px] shadow-[0_2px_12px_rgba(0,0,0,0.02)] transition-all active:scale-[0.98]"
+              className="flex-1 h-11 bg-white hover:bg-rose-50 text-[#E11D47] border border-rose-200 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              Log Out
+              <LogOut size={16} />
+              <span>Log Out</span>
             </button>
           </div>
         </form>
-        
+
+        {/* Quick Links */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Link
+            href="/profile?tab=leads"
+            className="bg-white rounded-2xl border border-[#EAEAEA] p-4 flex items-center gap-3.5 hover:border-[#E11D47]/40 transition-colors"
+          >
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-[#E11D47] flex items-center justify-center shrink-0">
+              <FileText size={18} />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#202124]">My Inquiries</p>
+              <p className="text-xs text-[#777777]">Track your venue quotes</p>
+            </div>
+          </Link>
+          <Link
+            href="/venues?wishlist=true"
+            className="bg-white rounded-2xl border border-[#EAEAEA] p-4 flex items-center gap-3.5 hover:border-[#E11D47]/40 transition-colors"
+          >
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-[#E11D47] flex items-center justify-center shrink-0">
+              <Heart size={18} />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#202124]">Saved Venues</p>
+              <p className="text-xs text-[#777777]">View your wishlist</p>
+            </div>
+          </Link>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

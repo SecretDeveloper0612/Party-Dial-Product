@@ -556,3 +556,57 @@ exports.checkEmailRole = async (req, res) => {
         return res.status(500).json({ status: 'error', message: error.message });
     }
 };
+
+// In-memory OTP rate-limit store keyed by normalized phone number (4 attempts per 15 minutes)
+const OTP_MAX_ATTEMPTS = 4;
+const OTP_WINDOW_MS = 15 * 60 * 1000;
+const otpAttemptStore = new Map();
+
+function getOtpRecord(phone) {
+    const now = Date.now();
+    const key = String(phone || '').replace(/\s+/g, '');
+    const record = otpAttemptStore.get(key);
+    if (!record || now - record.windowStart >= OTP_WINDOW_MS) {
+        const fresh = { count: 0, windowStart: now };
+        otpAttemptStore.set(key, fresh);
+        return { key, record: fresh, now };
+    }
+    return { key, record, now };
+}
+
+exports.otpGuard = async (req, res) => {
+    try {
+        const { phone, action = 'send' } = req.body || {};
+        if (!phone || typeof phone !== 'string') {
+            return res.status(400).json({ allowed: false, message: 'Valid phone number is required.' });
+        }
+
+        const { key, record, now } = getOtpRecord(phone);
+        const retryAfterSeconds = Math.max(1, Math.ceil((record.windowStart + OTP_WINDOW_MS - now) / 1000));
+
+        if (record.count >= OTP_MAX_ATTEMPTS) {
+            return res.status(429).json({
+                allowed: false,
+                attemptsUsed: record.count,
+                remainingAttempts: 0,
+                retryAfterSeconds,
+                message: "You've reached the maximum OTP request limit. Please try again after some time."
+            });
+        }
+
+        if (action === 'send') {
+            record.count += 1;
+            otpAttemptStore.set(key, record);
+        }
+
+        return res.status(200).json({
+            allowed: true,
+            attemptsUsed: record.count,
+            remainingAttempts: Math.max(0, OTP_MAX_ATTEMPTS - record.count),
+            retryAfterSeconds
+        });
+    } catch (error) {
+        console.error('Error in otpGuard:', error);
+        return res.status(500).json({ allowed: false, message: 'Unable to process OTP request.' });
+    }
+};

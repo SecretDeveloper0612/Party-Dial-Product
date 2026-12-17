@@ -25,6 +25,7 @@ export default function Footer() {
   );
 
   if (pathname?.startsWith('/venues')) return null;
+  if (pathname?.startsWith('/profile')) return null;
   if (pathname === '/ai-search' || pathname === '/event-inquiry' || isApp) return null;
 
   return (
