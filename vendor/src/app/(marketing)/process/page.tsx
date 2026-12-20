@@ -14,7 +14,6 @@ import {
   Calendar,
   Users,
   Award,
-  Sparkles,
   TrendingUp,
   Lock,
   Percent,
@@ -344,7 +343,7 @@ export default function ProcessPage() {
                         className="bg-[#DCF8C6] rounded-2xl rounded-tr-xs p-2.5 shadow-xs border border-emerald-100 self-end max-w-[88%]"
                       >
                         <p className="text-[11px] font-normal font-poppins text-slate-800 leading-snug">
-                          ✨ Exclusive to your venue profile. No other venues received this lead.
+                          Exclusive to your venue profile. No other venues received this lead.
                         </p>
                         <div className="text-right text-[8px] font-normal text-slate-400 mt-1 flex items-center justify-end gap-1">
                           <span>18:24</span>
@@ -978,7 +977,7 @@ export default function ProcessPage() {
                       </div>
                     </div>
                     <span className="text-[9px] font-semibold font-poppins text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-2xs">
-                      <Sparkles size={10} className="text-pd-blue" />
+                      <ShieldCheck size={10} className="text-pd-blue" />
                       Zero Competitors
                     </span>
                   </div>
@@ -1009,7 +1008,7 @@ export default function ProcessPage() {
                     </div>
 
                     <div className="bg-gradient-to-r from-pd-pink/20 to-purple-600/20 border border-pink-500/30 rounded-xl p-2 text-center text-[10px] font-semibold text-pink-200 font-poppins">
-                      ✨ 100% Exclusive — Only Routed To You
+                      100% Exclusive — Only Routed To You
                     </div>
                   </div>
                 </div>
@@ -1749,7 +1748,7 @@ export default function ProcessPage() {
               <div className="lg:col-span-7 space-y-4 sm:space-y-6 text-left">
                 
                 <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-pink-50 border border-pink-200 text-pd-pink text-[10px] sm:text-xs font-semibold font-poppins uppercase tracking-wider shadow-2xs max-w-full">
-                  <Sparkles size={12} className="shrink-0" />
+                  <ShieldCheck size={12} className="shrink-0" />
                   <span className="truncate">Join India's Leading Venue Network</span>
                 </div>
 

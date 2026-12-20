@@ -3,6 +3,13 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { FileText, Phone, Mail, LifeBuoy, Ticket, CheckCircle2 } from 'lucide-react';
+import { account } from '@/lib/appwrite';
+
+const getApiBase = () => {
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+  const clean = raw.replace(/\/+$/, '');
+  return clean.endsWith('/api') ? clean : `${clean}/api`;
+};
 
 const QuickSupport = () => {
   const [subject, setSubject] = useState('');
@@ -10,21 +17,42 @@ const QuickSupport = () => {
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [activeVendorId, setActiveVendorId] = useState('');
 
-  const [tickets, setTickets] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<Array<{
+    $id: string;
+    subject: string;
+    category: string;
+    description: string;
+    status: string;
+    date?: string;
+    $createdAt?: string;
+  }>>([]);
 
-  // Fetch tickets on mount
+  // Resolve real vendor user ID and fetch tickets on mount
   React.useEffect(() => {
-    // We'll use a generic vendorId or get it from localStorage if it exists
-    const vendorId = localStorage.getItem('vendorId') || 'vendor-123';
-    fetch(`http://localhost:5005/api/support/vendor/${vendorId}`)
-      .then(res => res.json())
-      .then(data => {
+    const loadTickets = async () => {
+      let resolvedId = '';
+      try {
+        const user = await account.get();
+        if (user?.$id) resolvedId = user.$id;
+      } catch {
+        resolvedId = localStorage.getItem('vendorId') || '';
+      }
+      if (!resolvedId) return;
+      setActiveVendorId(resolvedId);
+
+      try {
+        const res = await fetch(`${getApiBase()}/support/vendor/${encodeURIComponent(resolvedId)}`);
+        const data = await res.json();
         if (data.status === 'success') {
-          setTickets(data.data);
+          setTickets(data.data || []);
         }
-      })
-      .catch(console.error);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    loadTickets();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -33,8 +61,16 @@ const QuickSupport = () => {
     
     setIsSubmitting(true);
     try {
-      const vendorId = localStorage.getItem('vendorId') || 'vendor-123';
-      const res = await fetch('http://localhost:5005/api/support', {
+      let vendorId = activeVendorId;
+      if (!vendorId) {
+        try {
+          const user = await account.get();
+          vendorId = user?.$id || '';
+        } catch {
+          vendorId = localStorage.getItem('vendorId') || 'anonymous';
+        }
+      }
+      const res = await fetch(`${getApiBase()}/support`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subject, category, description, vendorId })
@@ -85,9 +121,9 @@ const QuickSupport = () => {
               </p>
             </div>
           </div>
-          <button className="w-full sm:w-auto px-5 py-2.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors shrink-0 shadow-sm">
+          <a href="tel:+919058988455" className="w-full sm:w-auto px-5 py-2.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors shrink-0 shadow-sm text-center">
             Call Us
-          </button>
+          </a>
         </div>
 
         {/* Email Support */}
@@ -103,9 +139,9 @@ const QuickSupport = () => {
               </p>
             </div>
           </div>
-          <button className="w-full sm:w-auto px-5 py-2.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors shrink-0 shadow-sm">
+          <a href="mailto:support@partydial.com" className="w-full sm:w-auto px-5 py-2.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors shrink-0 shadow-sm text-center">
             Send Email
-          </button>
+          </a>
         </div>
       </div>
 
@@ -225,7 +261,7 @@ const QuickSupport = () => {
                   </div>
                   <div className="flex justify-between items-center text-xs font-medium text-slate-500">
                     <span className="capitalize text-slate-600">{ticket.category.replace('-', ' ')}</span>
-                    <span className="opacity-70">{new Date(ticket.date || ticket.$createdAt).toLocaleDateString()}</span>
+                    <span className="opacity-70">{(ticket.date || ticket.$createdAt) ? new Date(ticket.date || ticket.$createdAt || '').toLocaleDateString() : '—'}</span>
                   </div>
                 </div>
               ))}

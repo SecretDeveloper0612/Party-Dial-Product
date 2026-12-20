@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PLAN_REVENUE_MAP, normalizeDashboardPlanKey, PARTYDIAL_PLANS } from "@/lib/plansCatalog";
 
 interface LiveVenue {
   $id: string;
@@ -48,35 +49,18 @@ interface RealtimeEvent {
   detail?: string;
 }
 
-const PLAN_REVENUE: Record<string, number> = {
-  monthly: 7000 * 12,
-  quarterly: 15000 * 4,
-  halfYearly: 24000 * 2,
-  annually: 42000,
-  trial_30: 11,
-};
+const PLAN_REVENUE = PLAN_REVENUE_MAP;
 
 const PLAN_LABELS: Record<string, string> = {
+  ...Object.fromEntries(PARTYDIAL_PLANS.map((p) => [p.id, p.name])),
   monthly: "Monthly Plan",
-  quarterly: "Quarterly Plan",
-  halfYearly: "Half-Yearly Plan",
-  annually: "Annual Plan",
+  quarterly: "Quarterly Plan (3 Mo)",
+  halfYearly: "Half-Yearly Plan (6 Mo)",
+  annually: "Yearly Plan (12 Mo)",
   trial_30: "30-Day Trial",
 };
 
-function normalizePlanKey(plan: string | undefined | null): string {
-  if (!plan) return "free";
-  const p = plan.toLowerCase().trim();
-  if (p === "free" || p === "none" || p === "") return "free";
-  if (p.includes("trial") || p === "trial_30") return "trial_30";
-  if (p.includes("quarter") || p.includes("3 month") || p.includes("60 day") || p === "quarterly") return "quarterly";
-  if (p.includes("half") || p.includes("6 month") || p === "halfyearly") return "halfYearly";
-  if (p.includes("1 month") || p.includes("month") || p === "monthly") return "monthly";
-  if (p.includes("annual") || p.includes("1 year") || p === "annually" || p === "pro_partner" || p.includes("partner pro")) {
-    return "annually";
-  }
-  return "annually";
-}
+const normalizePlanKey = normalizeDashboardPlanKey;
 
 function timeAgo(iso: string): string {
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -323,53 +307,73 @@ export default function Dashboard() {
 
   const conversionRate = totalVenues > 0 ? ((subscribedVenues / totalVenues) * 100).toFixed(1) : "0.0";
 
-  // Subscription Plan Breakdown computations
+  // Subscription Plan Breakdown computations aligned with Above 100 PAX (₹7,999/mo) & Below 100 PAX (₹4,999/mo)
   const tierBreakdown = useMemo(() => {
     const plans = [
       {
-        plan: "monthly",
-        label: "Monthly Plan",
-        duration: "1 Month",
-        rate: "₹7,000 / mo",
-        billed: "Billed Monthly",
-        color: "from-blue-600 to-indigo-600",
-        badge: "Flexible",
-        features: "Unlimited leads • CRM access",
-      },
-      {
-        plan: "quarterly",
-        label: "Quarterly Plan",
+        plan: "plan_above100_quarterly",
+        label: "Above 100 PAX • 3 Mo",
         duration: "3 Months",
-        rate: "₹5,000 / mo",
-        billed: "₹15,000 for 3 Mo",
-        color: "from-sky-500 to-blue-600",
-        badge: "Seasonal",
-        features: "Priority search • Direct WhatsApp",
+        rate: "₹7,999 / mo",
+        billed: "₹23,997 for 3 Mo",
+        color: "from-purple-600 to-indigo-600",
+        badge: "Incl. Weddings",
+        features: "Resorts, Hotels & Banquets (>100 PAX)",
       },
       {
-        plan: "halfYearly",
-        label: "Half-Yearly Plan",
+        plan: "plan_above100_halfyearly",
+        label: "Above 100 PAX • 6 Mo",
         duration: "6 Months",
-        rate: "₹4,000 / mo",
-        billed: "₹24,000 for 6 Mo",
-        color: "from-purple-600 to-violet-600",
+        rate: "₹7,999 / mo",
+        billed: "₹47,994 for 6 Mo",
+        color: "from-violet-600 to-purple-600",
         popular: true,
-        badge: "Most Popular",
-        features: "Priority dispatch • Verified partner",
+        badge: "Incl. Weddings",
+        features: "Priority dispatch • All categories",
       },
       {
-        plan: "annually",
-        label: "Annual Pro Plan",
+        plan: "plan_above100_yearly",
+        label: "Above 100 PAX • 12 Mo",
         duration: "12 Months",
-        rate: "₹3,500 / mo",
-        billed: "₹42,000 for 12 Mo",
+        rate: "₹7,999 / mo",
+        billed: "₹95,988 for 12 Mo",
         color: "from-emerald-500 to-teal-600",
-        badge: "Best Value",
-        features: "Top city ranking • VIP support",
+        badge: "Best (>100 PAX)",
+        features: "Top city ranking • All categories",
+      },
+      {
+        plan: "plan_below100_quarterly",
+        label: "Below 100 PAX • 3 Mo",
+        duration: "3 Months",
+        rate: "₹4,999 / mo",
+        billed: "₹14,997 for 3 Mo",
+        color: "from-rose-500 to-pink-600",
+        badge: "No Wedding Leads",
+        features: "Cafes & Restaurants (<100 PAX)",
+      },
+      {
+        plan: "plan_below100_halfyearly",
+        label: "Below 100 PAX • 6 Mo",
+        duration: "6 Months",
+        rate: "₹4,999 / mo",
+        billed: "₹29,994 for 6 Mo",
+        color: "from-pink-600 to-rose-600",
+        badge: "No Wedding Leads",
+        features: "Birthdays, Corporate & Socials",
+      },
+      {
+        plan: "plan_below100_yearly",
+        label: "Below 100 PAX • 12 Mo",
+        duration: "12 Months",
+        rate: "₹4,999 / mo",
+        billed: "₹59,988 for 12 Mo",
+        color: "from-sky-500 to-blue-600",
+        badge: "Best (<100 PAX)",
+        features: "Top ranking (<100 PAX) • Verified",
       },
     ];
 
-    let topPlan = plans[2];
+    let topPlan = plans[0];
     let maxCount = -1;
     let totalProjectedPipeline = 0;
 
@@ -395,7 +399,7 @@ export default function Dashboard() {
 
     return {
       list,
-      topPlan: maxCount > 0 ? topPlan.label : "Quarterly Plan",
+      topPlan: maxCount > 0 ? topPlan.label : "Above 100 PAX • 3 Mo",
       totalProjectedPipeline,
     };
   }, [filteredVenues, totalVenues, subscribedVenues]);

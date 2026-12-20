@@ -12,7 +12,12 @@ export default function BottomNav() {
     () => false
   );
 
-  if (!isApp) return null;
+  const isPartyRoute =
+    pathname?.startsWith('/parties') ||
+    pathname?.startsWith('/host-party') ||
+    pathname?.startsWith('/my-tickets');
+
+  if (!isApp || isPartyRoute) return null;
 
   const navItems = [
     { label: 'Home', href: '/', icon: <Home size={24} /> },

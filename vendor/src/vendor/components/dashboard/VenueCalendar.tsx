@@ -1,11 +1,27 @@
 'use client';
 
-import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Zap, Clock, Star, X, Send, User } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  Plus,
+  Trash2,
+  Unlock,
+  Loader2,
+  Info,
+} from 'lucide-react';
+
+export interface BlockedDateEntry {
+  date: string; // YYYY-MM-DD
+  reason?: string;
+}
 
 interface CalendarEvent {
   day: number;
+  isoDate?: string;
   type: string;
   time: string;
   host: string;
@@ -14,380 +30,555 @@ interface CalendarEvent {
 }
 
 interface VenueCalendarProps {
-  currentMonth: string;
-  setCurrentMonth: (month: string) => void;
-  calendarView: string;
-  setCalendarView: (view: string) => void;
-  selectedDay: number;
-  setSelectedDay: (day: number) => void;
-  calendarEvents: CalendarEvent[];
-  setIsBookingModalOpen: (open: boolean) => void;
-  setNewBookingDay: (day: number) => void;
+  venueId?: string;
+  venueName?: string;
+  blockedDates: BlockedDateEntry[];
+  onSaveBlockedDates: (nextDates: BlockedDateEntry[]) => Promise<boolean>;
+  calendarEvents?: CalendarEvent[];
+  showToast?: (message: string, type?: 'success' | 'error') => void;
 }
 
-const VenueCalendar = ({
-  currentMonth,
-  setCurrentMonth,
-  calendarView,
-  setCalendarView,
-  selectedDay,
-  setSelectedDay,
-  calendarEvents,
-  setIsBookingModalOpen,
-  setNewBookingDay
-}: VenueCalendarProps) => {
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const QUICK_REASONS = [
+  'Booked Offline',
+  'Wedding Event',
+  'Private Function',
+  'Maintenance',
+];
 
-  const selectedDayEvents = calendarEvents.filter(e => e.day === selectedDay);
+function toIsoDate(year: number, monthIndex: number, day: number): string {
+  const m = String(monthIndex + 1).padStart(2, '0');
+  const d = String(day).padStart(2, '0');
+  return `${year}-${m}-${d}`;
+}
+
+function formatReadableDate(iso: string): string {
+  const parts = iso.split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export default function VenueCalendar({
+  venueName = 'Your Venue',
+  blockedDates = [],
+  onSaveBlockedDates,
+  calendarEvents = [],
+  showToast,
+}: VenueCalendarProps) {
+  const today = useMemo(() => new Date(), []);
+  const todayIso = toIsoDate(today.getFullYear(), today.getMonth(), today.getDate());
+
+  const [viewYear, setViewYear] = useState(today.getFullYear());
+  const [viewMonth, setViewMonth] = useState(today.getMonth());
+  const [selectedIso, setSelectedIso] = useState(todayIso);
+  const [reasonInput, setReasonInput] = useState('Booked Offline');
+  const [rangeStart, setRangeStart] = useState(todayIso);
+  const [rangeEnd, setRangeEnd] = useState(todayIso);
+  const [rangeReason, setRangeReason] = useState('Booked Offline');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const blockedMap = useMemo(() => {
+    const map = new Map<string, BlockedDateEntry>();
+    for (const item of blockedDates) {
+      if (item?.date) map.set(item.date, item);
+    }
+    return map;
+  }, [blockedDates]);
+
+  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const selectedBlockedEntry = blockedMap.get(selectedIso);
+  const selectedDayEvents = useMemo(
+    () =>
+      calendarEvents.filter((e) => {
+        if (e.isoDate) return e.isoDate === selectedIso;
+        const selectedDateObj = new Date(selectedIso + 'T00:00:00');
+        return (
+          selectedDateObj.getMonth() === today.getMonth() &&
+          selectedDateObj.getFullYear() === today.getFullYear() &&
+          e.day === selectedDateObj.getDate()
+        );
+      }),
+    [calendarEvents, selectedIso, today]
+  );
+
+  const upcomingBlocked = useMemo(
+    () =>
+      [...blockedDates]
+        .filter((b) => b.date >= todayIso)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [blockedDates, todayIso]
+  );
+
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleToggleSelectedDate = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const next = new Map(blockedMap);
+      if (next.has(selectedIso)) {
+        next.delete(selectedIso);
+      } else {
+        next.set(selectedIso, {
+          date: selectedIso,
+          reason: reasonInput.trim() || 'Booked / Unavailable',
+        });
+      }
+      const nextArray = Array.from(next.values()).sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+      await onSaveBlockedDates(nextArray);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleUnblockSingle = async (dateIso: string) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const nextArray = blockedDates.filter((d) => d.date !== dateIso);
+      await onSaveBlockedDates(nextArray);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleBlockRange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rangeStart || !rangeEnd) return;
+    if (rangeEnd < rangeStart) {
+      showToast?.('End date must be on or after start date.', 'error');
+      return;
+    }
+
+    const start = new Date(`${rangeStart}T00:00:00`);
+    const end = new Date(`${rangeEnd}T00:00:00`);
+    const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays > 90) {
+      showToast?.('Please block at most 90 days at once.', 'error');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const next = new Map(blockedMap);
+      const cursor = new Date(start);
+      while (cursor <= end) {
+        const iso = toIsoDate(
+          cursor.getFullYear(),
+          cursor.getMonth(),
+          cursor.getDate()
+        );
+        next.set(iso, {
+          date: iso,
+          reason: rangeReason.trim() || 'Booked / Unavailable',
+        });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      const nextArray = Array.from(next.values()).sort((a, b) =>
+        a.date.localeCompare(b.date)
+      );
+      await onSaveBlockedDates(nextArray);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 30 }} 
-      animate={{ opacity: 1, y: 0 }} 
-      className="flex flex-col xl:flex-row gap-8 min-h-[800px]"
-    >
-       {/* LEFT: MASTER SCHEDULE */}
-       <div className="flex-1 space-y-8">
-          <header className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-             <div>
-                <div className="flex items-center gap-2 mb-3">
-                   <div className="w-1.5 h-1.5 rounded-full bg-pd-pink animate-pulse"></div>
-                   <span className="text-[10px] font-semibold uppercase tracking-wider text-pd-pink">Live Venue Status</span>
-                </div>
-                <h1 className="text-3xl font-bold font-heading text-slate-900 tracking-tight leading-none mb-1">
-                   {currentMonth} <span className="text-pd-pink">Schedule</span>
-                </h1>
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest ">Spring Ballroom • Grand Imperial Resort</p>
-             </div>
-             
-             <div className="flex items-center gap-3 bg-white p-1.5 rounded-lg border border-slate-100 shadow-sm transition-all duration-300">
-                {['Monthly', 'Weekly', 'Blueprint'].map(view => (
-                   <button 
-                      key={view} 
-                      onClick={() => setCalendarView(view)}
-                      className={`px-5 py-2 rounded-xl text-[9px] font-semibold uppercase tracking-wider transition-all ${calendarView === view ? 'bg-slate-900 text-white shadow-xl' : 'text-slate-400 hover:text-slate-900'} ${view === 'Blueprint' && calendarView !== view ? 'border border-blue-500/20 text-blue-500' : ''}`}
-                   >
-                     {view}
-                   </button>
-                ))}
-             </div>
-          </header>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-medium text-[#9d50bb] mb-1">
+            <CalendarDays size={15} />
+            <span>Availability Calendar</span>
+          </div>
+          <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
+            Block Unavailable Dates
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Mark booked or unavailable dates for <span className="font-medium text-slate-700">{venueName}</span>. Customers searching on PartyDial for a specific date will only see available venues.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-100 text-center">
+            <p className="text-lg font-semibold text-rose-600 leading-none">
+              {upcomingBlocked.length}
+            </p>
+            <p className="text-[11px] text-rose-500 mt-1">Upcoming Blocked</p>
+          </div>
+        </div>
+      </div>
 
-          <div className="bg-white rounded-[40px] border border-slate-100 shadow-pd-soft p-10 min-h-[600px] flex flex-col relative overflow-hidden transition-all duration-500">
-              <div className="flex items-center justify-between mb-8 px-4 shrink-0">
-                 <button onClick={() => setCurrentMonth(currentMonth === 'March' ? 'February' : 'March')} className="w-10 h-10 rounded-full border border-slate-100 flex items-center justify-center text-slate-400 hover:bg-slate-50 transition-all shadow-sm">
-                    <ChevronLeft size={18} />
-                 </button>
-                 <span className="text-sm font-semibold  uppercase tracking-widest text-slate-900">{currentMonth} 2026</span>
-                 <button onClick={() => setCurrentMonth(currentMonth === 'March' ? 'April' : 'March')} className="w-10 h-10 rounded-full border border-slate-100 flex items-center justify-center text-slate-400 hover:bg-slate-50 transition-all shadow-sm">
-                    <ChevronRight size={18} />
-                 </button>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* LEFT: Interactive Month Calendar */}
+        <div className="xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm">
+          {/* Month Controls */}
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={prevMonth}
+                aria-label="Previous month"
+                className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900 min-w-[160px] text-center">
+                {monthLabel}
+              </h2>
+              <button
+                type="button"
+                onClick={nextMonth}
+                aria-label="Next month"
+                className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-4 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                Blocked
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                Booked Lead
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewYear(today.getFullYear());
+                  setViewMonth(today.getMonth());
+                  setSelectedIso(todayIso);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition-colors cursor-pointer"
+              >
+                Today
+              </button>
+            </div>
+          </div>
+
+          {/* Weekday Row */}
+          <div className="grid grid-cols-7 gap-2 mb-2">
+            {WEEKDAYS.map((day) => (
+              <div
+                key={day}
+                className="text-center text-xs font-medium text-slate-400 py-1.5"
+              >
+                {day}
               </div>
-
-              <AnimatePresence mode="wait">
-                 {calendarView === 'Monthly' && (
-                    <motion.div 
-                      key="monthly"
-                      initial={{ opacity: 0, scale: 0.98 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 1.02 }}
-                      transition={{ duration: 0.2 }}
-                      className="grid grid-cols-7 gap-px bg-slate-100 rounded-[28px] overflow-hidden border border-slate-100"
-                    >
-                       {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-                          <div key={d} className="bg-slate-50 text-center text-[9px] font-semibold uppercase tracking-wider text-slate-400 py-6 border-b border-slate-100">{d}</div>
-                       ))}
-                       {Array.from({ length: 31 }).map((_, i) => {
-                          const dayNum = i + 1;
-                          const dayEvents = calendarEvents.filter(e => e.day === dayNum);
-                          const isBooked = dayEvents.some(e => e.status === 'Confirmed' || e.status === 'In-Progress');
-                          const isMaintenance = dayEvents.some(e => e.status === 'Maintenance');
-                          const isToday = dayNum === 20;
-                          const isSelected = selectedDay === dayNum;
-                          
-                          return (
-                             <motion.div 
-                                key={i} 
-                                whileHover={{ scale: 1.02, zIndex: 10 }}
-                                onClick={() => setSelectedDay(dayNum)}
-                                className={`bg-white min-h-[120px] p-5 flex flex-col transition-all cursor-pointer relative group ${isSelected ? 'ring-2 ring-pd-pink ring-inset rounded-lg z-20 shadow-2xl scale-105' : ''} ${isToday ? 'bg-slate-50 border-pd-pink/10' : ''}`}
-                             >
-                                <div className="flex justify-between items-start mb-4">
-                                   <span className={`text-xs font-semibold  ${isSelected || isToday ? 'text-pd-pink' : isBooked ? 'text-slate-900' : isMaintenance ? 'text-amber-500' : 'text-slate-300'}`}>
-                                      {String(dayNum).padStart(2, '0')}
-                                   </span>
-                                   {isBooked && <div className="w-1.5 h-1.5 rounded-full bg-pd-pink"></div>}
-                                </div>
-                                
-                                <div className="space-y-2 mt-auto">
-                                   {isBooked && dayEvents.filter(e => e.status !== 'Maintenance').slice(0, 1).map((e, idx) => (
-                                      <div key={idx} className="px-2.5 py-1.5 bg-pd-pink/10 rounded flex flex-col gap-0.5 border-l-2 border-pd-pink">
-                                         <span className="text-[7px] font-semibold uppercase text-pd-pink leading-none truncate">{e.type}</span>
-                                         <span className="text-[6px] font-bold text-pd-pink opacity-70  leading-none truncate">{e.host}</span>
-                                      </div>
-                                   ))}
-                                </div>
-                             </motion.div>
-                          );
-                       })}
-                    </motion.div>
-                 )}
-
-                 {calendarView === 'Weekly' && (
-                    <motion.div 
-                      key="weekly"
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -20 }}
-                      className="flex-1 overflow-y-auto space-y-4 pr-2 scrollbar-hide"
-                    >
-                       {[16, 17, 18, 19, 20, 21, 22].map(day => {
-                          const events = calendarEvents.filter(e => e.day === day);
-                          const isToday = day === 20;
-                          return (
-                             <motion.div 
-                                key={day} 
-                                whileHover={{ x: 5 }}
-                                className={`p-10 rounded-[45px] border ${isToday ? 'bg-slate-900 text-white shadow-2xl shadow-slate-900/40 border-slate-900' : 'bg-white border-slate-50 shadow-sm'} flex items-center justify-between transition-all cursor-pointer group`}
-                             >
-                                <div className="flex items-center gap-10">
-                                   <div className="flex flex-col items-center min-w-[60px]">
-                                      <span className={`text-[11px] font-semibold uppercase tracking-wider ${isToday ? 'text-pd-pink' : 'text-slate-300'}`}>MAR</span>
-                                      <span className="text-4xl font-bold font-heading leading-none tracking-tight">{day}</span>
-                                   </div>
-                                   <div className={`w-2 h-2 rounded-full ${isToday ? 'bg-pd-pink animate-pulse' : 'bg-slate-100'}`} />
-                                   <div className="space-y-1">
-                                      {events.length > 0 ? (
-                                        events.map((e, idx) => (
-                                           <div key={idx} className="flex flex-col">
-                                              <h4 className={`text-lg font-bold font-heading tracking-tight leading-none mb-1 ${isToday ? 'text-white' : 'text-slate-900'}`}>{e.type}</h4>
-                                              <div className="flex items-center gap-3">
-                                                 <span className={`text-[11px] font-semibold  tracking-widest ${isToday ? 'text-pd-pink' : 'text-slate-400'}`}>{e.time}</span>
-                                                 <span className={`text-[11px] font-medium  opacity-40 ${isToday ? 'text-white' : 'text-slate-900'}`}>Host: {e.host}</span>
-                                              </div>
-                                           </div>
-                                        ))
-                                      ) : (
-                                        <div className="flex flex-col">
-                                           <span className="text-lg font-semibold uppercase text-slate-200 tracking-tight">Available Blueprint Slot</span>
-                                           <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest leading-none">Open for inquiries</span>
-                                        </div>
-                                      )}
-                                   </div>
-                                </div>
-                                <div className="flex items-center gap-6">
-                                   {events.length === 0 && (
-                                      <button className="px-8 py-3.5 bg-pd-pink text-white rounded-lg text-[10px] font-semibold uppercase tracking-wider shadow-xl shadow-pd-pink/20 hover:scale-105 transition-all">RESERVE SLOT</button>
-                                   )}
-                                   <div className={`w-14 h-14 rounded-lg border flex items-center justify-center transition-all ${isToday ? 'bg-white/10 border-white/20 text-white' : 'bg-slate-50 border-slate-100 text-slate-400'} group-hover:bg-pd-pink group-hover:text-white group-hover:border-pd-pink`}>
-                                      <ChevronRight size={20} />
-                                   </div>
-                                </div>
-                             </motion.div>
-                          );
-                       })}
-                    </motion.div>
-                 )}
-
-                 {calendarView === 'Blueprint' && (
-                    <motion.div 
-                      key="blueprint"
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="flex-1 flex flex-col gap-10"
-                    >
-                       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                          {[
-                             { area: 'Imperial Ballroom', cap: '85', status: 'High Volume' },
-                             { area: 'Royal Terrace', cap: '32', status: 'Available' },
-                             { area: 'Executive Suites', cap: '94', status: 'Peak Occupancy' }
-                          ].map((item, idx) => (
-                             <div key={idx} className="p-10 bg-slate-50 rounded-[50px] border border-slate-100 shadow-inner group hover:bg-white hover:shadow-2xl transition-all duration-500">
-                                <div className="flex justify-between items-start mb-8">
-                                   <div className={`w-3 h-3 rounded-full ${parseInt(item.cap) > 90 ? 'bg-pd-pink animate-pulse' : 'bg-emerald-500'}`} />
-                                   <span className="text-[9px] font-semibold uppercase text-slate-400 tracking-widest">{item.status}</span>
-                                </div>
-                                <h4 className="text-xs font-semibold uppercase text-slate-400 mb-6">{item.area}</h4>
-                                <div className="flex items-center gap-6">
-                                   <span className="text-4xl font-bold font-heading text-slate-900 leading-none tracking-tight">{item.cap}<span className="text-xl text-pd-pink">%</span></span>
-                                   <div className="flex-1 h-3 bg-white rounded-full overflow-hidden border border-slate-100 shadow-inner">
-                                      <motion.div 
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${item.cap}%` }}
-                                        transition={{ duration: 1, delay: 0.2 }}
-                                        className={`h-full ${parseInt(item.cap) > 90 ? 'bg-pd-pink' : 'bg-slate-900'}`} 
-                                      />
-                                   </div>
-                                </div>
-                             </div>
-                          ))}
-                       </div>
-                       <div className="flex-1 bg-slate-900 rounded-[60px] p-16 flex flex-col items-center justify-center text-center relative overflow-hidden shadow-2xl">
-                          <div className="absolute inset-0 bg-linear-to-tr from-pd-pink/20 via-transparent to-blue-500/10 pointer-events-none" />
-                          <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-pd-pink/10 rounded-full blur-[100px]" />
-                          
-                          <div className="w-20 h-20 rounded-xl bg-white/10 flex items-center justify-center mb-10 relative z-10 border border-white/10">
-                             <Zap size={32} className="text-pd-pink" />
-                          </div>
-                          <h3 className="text-3xl font-bold font-heading text-white mb-4 relative z-10 tracking-tight leading-none">Inventory Intelligence <span className="text-pd-pink">Blueprint</span></h3>
-                          <p className="text-[13px] font-medium text-white/40  mb-12 relative z-10 max-w-md mx-auto leading-relaxed">Optimize your venue utilization with advanced predictive modeling and real-time inventory tracking architecture.</p>
-                          
-                          <div className="flex gap-4 relative z-10">
-                             <button className="px-12 py-5 bg-pd-pink text-white rounded-lg text-[10px] font-semibold uppercase tracking-wider shadow-2xl shadow-pd-pink/40 hover:scale-105 transition-all">OPTIMIZE YIELD</button>
-                             <button className="px-12 py-5 bg-white/5 text-white border border-white/10 rounded-lg text-[10px] font-semibold uppercase tracking-wider hover:bg-white/10 transition-all">EXPORT ANALYSIS</button>
-                          </div>
-                       </div>
-                    </motion.div>
-                 )}
-              </AnimatePresence>
+            ))}
           </div>
-       </div>
 
-       {/* RIGHT: DAILY AGENDA & CONTROLS */}
-       <div className="w-full xl:w-[400px] flex flex-col gap-8">
-          {/* Date Details */}
-          <div className="bg-slate-900 rounded-[40px] p-10 text-white shadow-2xl relative overflow-hidden group min-h-[500px]">
-             <div className="absolute top-0 right-0 w-32 h-32 bg-pd-pink/10 rounded-full blur-3xl -mr-10 -mt-10 group-hover:scale-150 transition-transform duration-700"></div>
-             
-             <div className="relative z-10">
-                <h4 className="text-[10px] font-semibold uppercase tracking-wider text-pd-pink mb-8 ">Agenda Detail</h4>
-                <h2 className="text-5xl font-bold font-heading tracking-tight leading-none mb-2">{selectedDay} <span className="text-pd-pink">{currentMonth.slice(0, 3).toUpperCase()}</span></h2>
-                <p className="text-sm font-medium text-slate-400  mb-10">
-                   {selectedDayEvents.length > 0 ? `${selectedDayEvents.length} Scheduled Events` : 'No events for this date'}
-                </p>
-                
-                <div className="space-y-6">
-                   {selectedDayEvents.length > 0 ? selectedDayEvents.map((evt, i) => (
-                      <motion.div 
-                        initial={{ x: 20, opacity: 0 }}
-                        animate={{ x: 0, opacity: 1 }}
-                        transition={{ delay: i * 0.1 }}
-                        key={i} 
-                        className="flex gap-4 p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all cursor-pointer group"
-                      >
-                         <div className={`w-1.5 h-12 rounded-full ${evt.status === 'Confirmed' ? 'bg-pd-pink' : evt.status === 'Maintenance' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-                         <div>
-                            <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-500 leading-none mb-1.5">{evt.time}</p>
-                            <h5 className="text-sm font-semibold  uppercase text-white leading-none mb-1 group-hover:text-pd-pink transition-colors">{evt.type}</h5>
-                            <p className="text-[10px] text-slate-400 font-bold  lowercase opacity-60">host: {evt.host} {evt.pax > 0 && `• ${evt.pax} Pax`}</p>
-                         </div>
-                      </motion.div>
-                   )) : (
-                      <div className="py-12 flex flex-col items-center justify-center border-2 border-dashed border-white/5 rounded-4xl opacity-40">
-                         <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-4">
-                            <Clock size={20} />
-                          </div>
-                         <p className="text-[10px] font-semibold uppercase tracking-wider">Pure White Space</p>
-                      </div>
-                   )}
-                </div>
-                
-                <button 
-                  onClick={() => { setIsBookingModalOpen(true); setNewBookingDay(selectedDay); }}
-                  className="w-full py-5 bg-white text-slate-900 rounded-lg text-[10px] font-semibold uppercase tracking-wider  mt-12 hover:bg-pd-pink hover:text-white transition-all shadow-xl"
+          {/* Days Grid */}
+          <div className="grid grid-cols-7 gap-2">
+            {Array.from({ length: firstWeekday }).map((_, idx) => (
+              <div key={`empty-${idx}`} className="min-h-[76px] sm:min-h-[88px] rounded-xl bg-slate-50/50" />
+            ))}
+
+            {Array.from({ length: daysInMonth }).map((_, idx) => {
+              const dayNum = idx + 1;
+              const iso = toIsoDate(viewYear, viewMonth, dayNum);
+              const blockedInfo = blockedMap.get(iso);
+              const isSelected = selectedIso === iso;
+              const isToday = iso === todayIso;
+              const isPast = iso < todayIso;
+              const hasLead = calendarEvents.some((e) =>
+                e.isoDate
+                  ? e.isoDate === iso
+                  : viewMonth === today.getMonth() &&
+                    viewYear === today.getFullYear() &&
+                    e.day === dayNum
+              );
+
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  onClick={() => {
+                    setSelectedIso(iso);
+                    if (blockedInfo?.reason) setReasonInput(blockedInfo.reason);
+                  }}
+                  className={`min-h-[76px] sm:min-h-[88px] p-2 sm:p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                    isSelected
+                      ? 'ring-2 ring-[#9d50bb] border-[#9d50bb] bg-purple-50/40'
+                      : blockedInfo
+                      ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-50'
+                      : isToday
+                      ? 'border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/70'
+                      : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                  } ${isPast && !blockedInfo ? 'opacity-65' : ''}`}
                 >
-                   Schedule Intelligence
+                  <div className="flex items-center justify-between w-full">
+                    <span
+                      className={`text-xs sm:text-sm font-medium ${
+                        blockedInfo
+                          ? 'text-rose-700'
+                          : isToday
+                          ? 'text-[#9d50bb] font-semibold'
+                          : 'text-slate-800'
+                      }`}
+                    >
+                      {dayNum}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {hasLead && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-emerald-500"
+                          title="Booked lead on this date"
+                        />
+                      )}
+                      {blockedInfo && <Lock size={12} className="text-rose-500" />}
+                    </div>
+                  </div>
+
+                  {blockedInfo ? (
+                    <span className="text-[10px] font-medium text-rose-700 bg-rose-100/90 px-1.5 py-0.5 rounded truncate w-full">
+                      {blockedInfo.reason || 'Blocked'}
+                    </span>
+                  ) : hasLead ? (
+                    <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded truncate w-full">
+                      Booked Lead
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Available</span>
+                  )}
                 </button>
-             </div>
+              );
+            })}
           </div>
+        </div>
 
-          {/* Venue Utilization */}
-          <div className="bg-white rounded-[40px] border border-slate-100 p-10 shadow-pd-soft h-full">
-             <h4 className="text-[10px] font-semibold uppercase tracking-wider text-slate-900 mb-8">Venue Utilization</h4>
-             <div className="space-y-8">
-                {[
-                   { label: 'Occupancy Rate', val: '84%', color: 'bg-pd-pink' },
-                   { label: 'Booking Velocity', val: '+12%', color: 'bg-emerald-500' },
-                   { label: 'Revenue/Day', val: '₹1.8L', color: 'bg-slate-900' }
-                ].map((stat, i) => (
-                   <div key={i}>
-                      <div className="flex justify-between items-end mb-3">
-                         <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">{stat.label}</span>
-                         <span className="text-xl font-semibold  text-slate-900 tracking-tight">{stat.val}</span>
-                      </div>
-                      <div className="h-1.5 w-full bg-slate-50 rounded-full overflow-hidden">
-                         <motion.div 
-                            initial={{ width: 0 }}
-                            animate={{ width: stat.val.includes('₹') ? '70%' : stat.val }}
-                            className={`h-full ${stat.color}`}
-                         />
-                      </div>
-                   </div>
+        {/* RIGHT: Controls + Bulk Range + Upcoming Blocked List */}
+        <div className="xl:col-span-4 space-y-5">
+          {/* Selected Date Card */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs text-slate-400 font-medium">Selected Date</p>
+                <h3 className="text-lg font-semibold text-slate-900 mt-0.5">
+                  {formatReadableDate(selectedIso)}
+                </h3>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                  selectedBlockedEntry
+                    ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                {selectedBlockedEntry ? 'Blocked' : 'Available'}
+              </span>
+            </div>
+
+            {selectedDayEvents.length > 0 && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 space-y-1.5">
+                <p className="text-xs font-medium text-emerald-800">
+                  Booked Leads ({selectedDayEvents.length})
+                </p>
+                {selectedDayEvents.map((evt, idx) => (
+                  <p key={idx} className="text-xs text-emerald-700">
+                    {evt.host} • {evt.type} {evt.pax > 0 ? `(${evt.pax} Pax)` : ''}
+                  </p>
                 ))}
-             </div>
-          </div>
-       </div>
-      <AnimatePresence>
-        {setIsBookingModalOpen && (
-          <div className="fixed inset-0 z-150 flex items-center justify-center p-4">
-             {/* High Performance Backdrop */}
-             <motion.div 
-               initial={{ opacity: 0 }}
-               animate={{ opacity: 1 }}
-               exit={{ opacity: 0 }}
-               transition={{ duration: 0.15 }}
-               onClick={() => setIsBookingModalOpen(false)}
-               className="absolute inset-0 bg-slate-900/60" 
-             />
-             
-             {/* Optimized Modal Window */}
-             <motion.div 
-               initial={{ scale: 0.98, opacity: 0, y: 10 }}
-               animate={{ scale: 1, opacity: 1, y: 0 }}
-               exit={{ scale: 0.98, opacity: 0, y: 10 }}
-               transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-               style={{ willChange: 'transform, opacity' }}
-               className="relative bg-white w-full max-w-lg rounded-[45px] shadow-[0_50px_100px_-20px_rgba(0,0,0,0.4)] overflow-hidden"
-             >
-                 <div className="bg-[#0F172A] p-10 md:p-12 text-white relative">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-pd-pink/10 rounded-full blur-3xl -mr-10 -mt-10" />
-                    <div className="relative z-10">
-                       <h4 className="text-[10px] font-semibold uppercase tracking-wider text-pd-pink mb-4">Venue Management</h4>
-                       <h3 className="text-2xl font-bold font-heading tracking-tight uppercase leading-none mb-1">Schedule <span className="text-pd-pink">Availability</span></h3>
-                       <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest opacity-60 ">
-                          Target Date: {selectedDay} {currentMonth} 2026
-                       </p>
-                    </div>
-                 </div>
-                 
-                 <div className="p-10 md:p-12 space-y-8">
-                    <div className="space-y-3">
-                       <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 ml-1">Account / Client Name</label>
-                       <input type="text" placeholder="e.g., Rohan Verma (Wedding Group)" className="w-full bg-slate-50 border-2 border-transparent focus:border-pd-pink/10 rounded-lg px-6 py-5 text-sm font-bold text-slate-900 outline-none transition-all" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-5">
-                      <div className="space-y-3">
-                         <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 ml-1">Event Logic</label>
-                         <select className="w-full bg-slate-50 border-2 border-transparent focus:border-pd-pink/10 rounded-lg px-6 py-5 text-sm font-bold text-slate-900 outline-none appearance-none cursor-pointer">
-                            <option>High Scale Wedding</option>
-                            <option>Corporate Summit</option>
-                            <option>Intimate Social</option>
-                         </select>
-                      </div>
-                      <div className="space-y-3">
-                         <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 ml-1">Expected Pax</label>
-                         <input type="number" placeholder="450" className="w-full bg-slate-50 border-2 border-transparent focus:border-pd-pink/10 rounded-lg px-6 py-5 text-sm font-bold text-slate-900 outline-none" />
-                      </div>
-                    </div>
-                    <div className="flex gap-4 pt-4">
-                       <button onClick={() => setIsBookingModalOpen(false)} className="flex-1 py-5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-900 transition-all">Discard</button>
-                       <button 
-                          onClick={() => {
-                             // This is a placeholder since we don't have the parent's setter directly for the list, 
-                             // but we can at least close the modal.
-                             setIsBookingModalOpen(false);
-                          }}
-                          className="flex-[2] py-5 bg-[#0F172A] text-white text-[11px] font-semibold uppercase tracking-wider rounded-lg hover:bg-pd-pink transition-all shadow-xl shadow-slate-900/10"
-                       >
-                          Secure Venue Slot
-                       </button>
-                    </div>
-                 </div>
-             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-};
+              </div>
+            )}
 
-export default React.memo(VenueCalendar);
+            {!selectedBlockedEntry ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-600 block mb-1.5">
+                    Block Reason (Internal / Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={reasonInput}
+                    onChange={(e) => setReasonInput(e.target.value)}
+                    placeholder="e.g. Wedding Event, Booked Offline"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 outline-none focus:border-[#9d50bb] focus:bg-white"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_REASONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setReasonInput(r)}
+                      className={`px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
+                        reasonInput === r
+                          ? 'bg-purple-50 border-[#9d50bb]/40 text-[#9d50bb] font-medium'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-100 text-xs text-rose-700 flex items-start gap-2">
+                <Info size={14} className="shrink-0 mt-0.5" />
+                <span>
+                  Blocked reason: <strong>{selectedBlockedEntry.reason || 'Unavailable'}</strong>.
+                  Venues blocked on this date are hidden when customers filter by this date.
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handleToggleSelectedDate}
+              className={`w-full py-3 px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                selectedBlockedEntry
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-rose-600 hover:bg-rose-700 text-white'
+              }`}
+            >
+              {isSaving ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : selectedBlockedEntry ? (
+                <>
+                  <Unlock size={16} />
+                  <span>Unblock This Date</span>
+                </>
+              ) : (
+                <>
+                  <Lock size={16} />
+                  <span>Block This Date</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Bulk Date Range Block */}
+          <form
+            onSubmit={handleBlockRange}
+            className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3.5"
+          >
+            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <Plus size={15} className="text-[#9d50bb]" />
+              Block Multiple Dates (Range)
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-slate-500 block mb-1">From</label>
+                <input
+                  type="date"
+                  required
+                  value={rangeStart}
+                  onChange={(e) => setRangeStart(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-[#9d50bb]"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 block mb-1">To</label>
+                <input
+                  type="date"
+                  required
+                  min={rangeStart}
+                  value={rangeEnd}
+                  onChange={(e) => setRangeEnd(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-[#9d50bb]"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs text-slate-500 block mb-1">Reason</label>
+              <input
+                type="text"
+                value={rangeReason}
+                onChange={(e) => setRangeReason(e.target.value)}
+                placeholder="e.g. Multi-day wedding booking"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-[#9d50bb]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isSaving ? 'Saving...' : 'Block Date Range'}
+            </button>
+          </form>
+
+          {/* Upcoming Blocked Dates List */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Upcoming Blocked Dates ({upcomingBlocked.length})
+            </h3>
+            {upcomingBlocked.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500 flex flex-col items-center gap-1.5">
+                <CheckCircle2 size={18} className="text-emerald-500" />
+                <span>All upcoming dates are open for bookings.</span>
+              </div>
+            ) : (
+              <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                {upcomingBlocked.map((item) => (
+                  <div
+                    key={item.date}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50/70 border border-rose-100"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIso(item.date)}
+                      className="text-left min-w-0 flex-1 cursor-pointer"
+                    >
+                      <p className="text-xs font-medium text-slate-900">
+                        {formatReadableDate(item.date)}
+                      </p>
+                      <p className="text-[11px] text-rose-600 truncate">
+                        {item.reason || 'Unavailable'}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleUnblockSingle(item.date)}
+                      aria-label={`Unblock ${item.date}`}
+                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

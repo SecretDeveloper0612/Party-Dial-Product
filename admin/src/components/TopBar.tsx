@@ -236,19 +236,25 @@ export default function TopBar({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const initials = user?.name ? user.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "A";
 
   return (
-    <header className="h-[var(--header-h)] border-b border-slate-100 bg-white flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-50 shadow-sm">
-      {/* Left: Hamburger (mobile) */}
-      <button
-        onClick={onMenuOpen}
-        className="lg:hidden p-2 rounded-xl hover:bg-slate-100 text-slate-500 transition-all mr-2"
-        aria-label="Open menu"
-      >
-        <Menu size={22} />
-      </button>
+    <header className="h-[var(--header-h)] border-b border-slate-100 bg-white flex items-center justify-between px-3.5 sm:px-6 lg:px-8 sticky top-0 z-50 shadow-sm">
+      {/* Left: Hamburger + Mobile Brand */}
+      <div className="flex items-center gap-2.5 lg:hidden min-w-0">
+        <button
+          onClick={onMenuOpen}
+          className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition-all shrink-0 cursor-pointer"
+          aria-label="Open menu"
+        >
+          <Menu size={21} />
+        </button>
+        <div className="flex items-center gap-2 min-w-0">
+          <img src="/logo.jpg" alt="PartyDial" className="h-7 w-auto rounded-md object-contain shrink-0" />
+          <span className="text-sm font-semibold text-slate-800 truncate">Admin</span>
+        </div>
+      </div>
 
-      <div className="flex-1" />
+      <div className="hidden lg:block flex-1" />
 
-      <div className="flex items-center gap-8">
+      <div className="flex items-center gap-3 sm:gap-6">
         {/* Admin Badge */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-full border border-slate-100">
           <ShieldCheck size={14} className="text-[#b66dff]" />
@@ -281,7 +287,7 @@ export default function TopBar({ onMenuOpen }: { onMenuOpen?: () => void }) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.97 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-12 w-[calc(100vw-2rem)] sm:w-80 max-w-sm bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
+                  className="fixed sm:absolute right-3 left-3 sm:left-auto sm:right-0 top-[72px] sm:top-12 sm:w-80 bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
                 >
                   <div className="flex items-center justify-between p-4 border-b border-slate-50">
                     <h3 className="text-xs font-black uppercase tracking-widest text-slate-700">Action Alerts</h3>
@@ -345,7 +351,7 @@ export default function TopBar({ onMenuOpen }: { onMenuOpen?: () => void }) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.97 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-12 w-[calc(100vw-2rem)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
+                  className="fixed sm:absolute right-3 left-3 sm:left-auto sm:right-0 top-[72px] sm:top-12 sm:w-96 bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
                 >
                   <div className="flex items-center justify-between p-4 border-b border-slate-50">
                     <div className="flex items-center gap-2">
@@ -424,7 +430,7 @@ export default function TopBar({ onMenuOpen }: { onMenuOpen?: () => void }) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.97 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-0 top-12 w-64 bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
+                  className="fixed sm:absolute right-3 sm:right-0 top-[72px] sm:top-12 w-64 bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border border-slate-100 overflow-hidden z-[200]"
                 >
                   <div className="p-5">
                     <div className="flex items-center gap-3 mb-5">

@@ -88,7 +88,7 @@ import AnalyticsCenter from '@/vendor/components/dashboard/AnalyticsCenter';
 import QuickSupport from '@/vendor/components/dashboard/QuickSupport';
 import SystemHistory from '@/vendor/components/dashboard/SystemHistory';
 import DashboardSettings from '@/vendor/components/dashboard/DashboardSettings';
-import VenueCalendar from '@/vendor/components/dashboard/VenueCalendar';
+import VenueCalendar, { type BlockedDateEntry } from '@/vendor/components/dashboard/VenueCalendar';
 import LeadExplorer from '@/vendor/components/dashboard/LeadExplorer';
 import NotificationDropdown from '@/vendor/components/dashboard/NotificationDropdown';
 import PaymentReminderPopup from '@/vendor/components/PaymentReminderPopup';
@@ -102,6 +102,7 @@ const tabs = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} /> },
   { id: 'leads', label: 'Leads', icon: <Users size={18} /> },
   { id: 'pipeline', label: 'Pipeline', icon: <Kanban size={18} /> },
+  { id: 'calendar', label: 'Calendar', icon: <CalendarDays size={18} /> },
   { id: 'quotations', label: 'Quotations', icon: <ReceiptIndianRupee size={18} /> },
   { id: 'reviews', label: 'Reviews', icon: <Star size={18} /> },
 ];
@@ -145,7 +146,19 @@ const planLabels: {[key: string]: string} = {
   'Partner Pro (Annual Plan)': 'Partner Pro Annual',
   'pro_monthly': 'Partner Pro Monthly',
   'pro_halfYearly': 'Partner Pro Half-Yearly',
-  'pro_annually': 'Partner Pro Annual'
+  'pro_annually': 'Partner Pro Annual',
+  'pro_above100_quarterly': 'Partner Pro (>100 PAX) Quarterly',
+  'pro_above100_halfYearly': 'Partner Pro (>100 PAX) Half-Yearly',
+  'pro_above100_annually': 'Partner Pro (>100 PAX) Yearly',
+  'pro_below100_quarterly': 'Cafe & Restaurant (<100 PAX) Quarterly',
+  'pro_below100_halfYearly': 'Cafe & Restaurant (<100 PAX) Half-Yearly',
+  'pro_below100_annually': 'Cafe & Restaurant (<100 PAX) Yearly',
+  'Partner Pro Above 100 PAX (Quarterly Plan)': 'Partner Pro (>100 PAX) Quarterly',
+  'Partner Pro Above 100 PAX (Half-Yearly Plan)': 'Partner Pro (>100 PAX) Half-Yearly',
+  'Partner Pro Above 100 PAX (Yearly Plan)': 'Partner Pro (>100 PAX) Yearly',
+  'Cafe & Restaurant Below 100 PAX (Quarterly Plan)': 'Cafe & Restaurant (<100 PAX) Quarterly',
+  'Cafe & Restaurant Below 100 PAX (Half-Yearly Plan)': 'Cafe & Restaurant (<100 PAX) Half-Yearly',
+  'Cafe & Restaurant Below 100 PAX (Yearly Plan)': 'Cafe & Restaurant (<100 PAX) Yearly'
 };
 
 export default function VendorDashboard() {
@@ -163,6 +176,7 @@ export default function VendorDashboard() {
   const [recentLeads, setRecentLeads] = useState<any[]>([]);
   const [isLoadingLeads, setIsLoadingLeads] = useState(true);
   const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [blockedDates, setBlockedDates] = useState<BlockedDateEntry[]>([]);
   
   // Fetch reviews to compute Average Rating in Overview
   const [reviewsData, setReviewsData] = useState<any[]>([]);
@@ -703,6 +717,25 @@ export default function VendorDashboard() {
 
   const saveProfileSettings = async () => {
     if (!venueProfile?.$id) return;
+
+    const cleanCity = String(venueProfile.city || '').trim();
+    const cleanState = String(venueProfile.state || '').trim();
+    const cleanPincode = String(venueProfile.pincode || '').replace(/\D/g, '').slice(0, 10);
+    const cleanAddress = String(venueProfile.address || '').trim();
+    const cleanLandmark = String(venueProfile.landmark || cleanAddress || '').trim();
+
+    if (!cleanCity || !cleanState) {
+      showToast('Please enter both City and State before saving.', 'error');
+      setSettingsSection('profile');
+      return;
+    }
+
+    if (!cleanPincode || cleanPincode.length < 6) {
+      showToast('Please enter a valid 6-digit Pincode before saving.', 'error');
+      setSettingsSection('profile');
+      return;
+    }
+
     setIsUpdatingProfile(true);
     try {
       const { databases, DATABASE_ID, VENUES_COLLECTION_ID } = await import('@/lib/appwrite');
@@ -712,10 +745,11 @@ export default function VendorDashboard() {
       
       const updatedBillingDetails = {
         ...currentBillingDetails,
-        ownerName: venueProfile.ownerName || '',
-        address: venueProfile.address || '',
-        city: venueProfile.city || '',
-        state: venueProfile.state || ''
+        ownerName: String(venueProfile.ownerName || '').trim(),
+        address: cleanAddress,
+        city: cleanCity,
+        state: cleanState,
+        pincode: cleanPincode
       };
 
       const resolvedCapacity = !isNaN(parseInt(String(venueProfile.maxCapacity)))
@@ -726,8 +760,9 @@ export default function VendorDashboard() {
         ? parseInt(String(venueProfile.minCapacity))
         : 50;
 
-      await databases.updateDocument(DATABASE_ID, VENUES_COLLECTION_ID, venueProfile.$id, {
-        venueName: venueProfile.venueName,
+      const updatedDoc = await databases.updateDocument(DATABASE_ID, VENUES_COLLECTION_ID, venueProfile.$id, {
+        venueName: String(venueProfile.venueName || '').trim() || 'My Venue',
+        ownerName: String(venueProfile.ownerName || '').trim() || 'Partner',
         venueType: venueProfile.venueType || 'Banquet Hall',
         capacity: Math.max(1, Math.min(10000, resolvedCapacity)),
         foodTypes: typeof venueProfile.foodTypes === 'string' ? venueProfile.foodTypes : JSON.stringify(venueProfile.foodTypes || ['Veg', 'Non-Veg']),
@@ -736,17 +771,37 @@ export default function VendorDashboard() {
         description: venueProfile.description || '',
         amenities: venueProfile.amenities,
         eventTypes: venueProfile.eventTypes,
-        landmark: venueProfile.landmark || '',
+        city: cleanCity,
+        state: cleanState,
+        pincode: cleanPincode,
+        landmark: cleanLandmark,
         billingDetails: JSON.stringify(updatedBillingDetails),
         packages: JSON.stringify({
            packages: Array.isArray(venueProfile.packages) ? venueProfile.packages : [],
            halls: Array.isArray(venueProfile.halls) ? venueProfile.halls : [],
+           videos: Array.isArray(venueProfile.videos) ? venueProfile.videos.map((v: string) => String(v || '').trim()).filter(Boolean) : [],
            minCapacity: minCap,
            maxCapacity: resolvedCapacity,
            pricingType: venueProfile.pricingType || 'per_plate'
         })
       });
-      showToast('Profile successfully synchronized with the portal.', 'success');
+      setVenueProfile((prev: any) => ({
+        ...prev,
+        ...updatedDoc,
+        ownerName: String(venueProfile.ownerName || '').trim() || updatedDoc.ownerName || '',
+        address: cleanAddress,
+        city: cleanCity,
+        state: cleanState,
+        pincode: cleanPincode,
+        landmark: cleanLandmark,
+        pricingType: prev?.pricingType || 'per_plate',
+        minCapacity: minCap,
+        maxCapacity: resolvedCapacity,
+        packages: Array.isArray(prev?.packages) ? prev.packages : [],
+        halls: Array.isArray(prev?.halls) ? prev.halls : [],
+        videos: Array.isArray(prev?.videos) ? prev.videos : [],
+      }));
+      showToast('Profile and location saved successfully.', 'success');
     } catch (err: any) {
       console.error('Sync error:', err);
       showToast(err?.message || 'Failed to synchronize profile settings.', 'error');
@@ -853,18 +908,50 @@ export default function VendorDashboard() {
              maxCapacity: p_data.maxCapacity ?? (profile.capacity || 500),
              packages: p_data.packages || [],
              halls: p_data.halls || [],
-             ownerName: billing_data.ownerName || profile.ownerName || '',
-             address: billing_data.address || profile.address || '',
-             city: billing_data.city || profile.city || '',
-             state: billing_data.state || profile.state || ''
+             videos: Array.isArray(p_data.videos) ? p_data.videos : [],
+             ownerName: profile.ownerName || billing_data.ownerName || '',
+             address: billing_data.address || profile.landmark || '',
+             city: profile.city || billing_data.city || '',
+             state: profile.state || billing_data.state || '',
+             pincode: profile.pincode || billing_data.pincode || ''
           });
+
+          if (Array.isArray(p_data.blockedDates)) {
+            setBlockedDates(p_data.blockedDates);
+          }
+
+          // Sync blocked dates from backend store as well
+          try {
+            const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+            const cleanSrv = rawSrv.replace(/\/+$/, '');
+            const apiSrv = cleanSrv.endsWith('/api') ? cleanSrv : `${cleanSrv}/api`;
+            const bdRes = await fetch(`${apiSrv}/venues/${profile.$id}/blocked-dates`);
+            if (bdRes.ok) {
+              const bdJson = await bdRes.json();
+              if (bdJson?.status === 'success' && Array.isArray(bdJson.data)) {
+                setBlockedDates(bdJson.data);
+              }
+            }
+          } catch {}
 
 
           setIsLoadingLeads(true);
           let leadsDocuments: any[] = [];
           
           // Only fetch leads for active paid subscriptions
-          if (profile.subscriptionPlan && profile.subscriptionPlan !== 'free') {
+          const subPlan = String(profile.subscriptionPlan || '').trim();
+          const subStatus = String(profile.subscriptionStatus || '').trim().toLowerCase();
+          const expiryTime = profile.subscriptionExpiry ? new Date(profile.subscriptionExpiry).getTime() : null;
+          const isPlanExpired =
+            subStatus === 'expired' ||
+            (expiryTime !== null && !Number.isNaN(expiryTime) && Date.now() > expiryTime);
+          const hasValidPaidSub =
+            Boolean(subPlan) &&
+            subPlan !== 'free' &&
+            subPlan !== 'None' &&
+            !isPlanExpired;
+
+          if (hasValidPaidSub) {
             try {
               let paidSince = null;
               try {
@@ -885,10 +972,8 @@ export default function VendorDashboard() {
               }
 
               const queries = [
-                Query.or([
-                  Query.equal('venueId', profile.$id),
-                  Query.equal('venueId', 'BROADCAST')
-                ]),
+                Query.equal('venueId', profile.$id),
+                ...(restrictedSince ? [Query.greaterThan('$createdAt', restrictedSince)] : []),
                 Query.orderDesc('$createdAt'),
                 Query.limit(5000)
               ];
@@ -962,9 +1047,14 @@ export default function VendorDashboard() {
             const events = leads
               .filter(l => l.status === 'Booked' && l.rawDate)
               .map(l => {
-                const leadDate = new Date(l.rawDate);
+                const dateSrc = l.eventDate || l.rawDate;
+                const leadDate = new Date(dateSrc);
+                const isoDate = !Number.isNaN(leadDate.getTime())
+                  ? `${leadDate.getFullYear()}-${String(leadDate.getMonth() + 1).padStart(2, '0')}-${String(leadDate.getDate()).padStart(2, '0')}`
+                  : undefined;
                 return {
                   day: leadDate.getDate(),
+                  isoDate,
                   type: l.event || 'Event',
                   host: l.name,
                   pax: parseInt(l.guests) || 0,
@@ -1178,6 +1268,7 @@ export default function VendorDashboard() {
                  maxCapacity: p_data.maxCapacity ?? prev?.maxCapacity ?? (payload.capacity || 500),
                  packages: p_data.packages || [],
                  halls: p_data.halls || [],
+                 videos: Array.isArray(p_data.videos) ? p_data.videos : [],
                  ownerName: billing_data.ownerName || payload.ownerName || '',
                  address: billing_data.address || payload.address || '',
                  city: billing_data.city || payload.city || '',
@@ -1277,12 +1368,42 @@ export default function VendorDashboard() {
 
   const selectedDayEvents = calendarEvents.filter(e => e.day === selectedDay);
 
+  const handleSaveBlockedDates = async (nextDates: BlockedDateEntry[]): Promise<boolean> => {
+    if (!venueProfile?.$id) {
+      showToast('Venue profile not loaded yet.', 'error');
+      return false;
+    }
+    const previous = blockedDates;
+    setBlockedDates(nextDates);
+    try {
+      const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const cleanSrv = rawSrv.replace(/\/+$/, '');
+      const apiSrv = cleanSrv.endsWith('/api') ? cleanSrv : `${cleanSrv}/api`;
+      const res = await fetch(`${apiSrv}/venues/${venueProfile.$id}/blocked-dates`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blockedDates: nextDates }),
+      });
+      const json = await res.json();
+      if (!res.ok || json.status !== 'success') {
+        throw new Error(json?.message || 'Failed to save calendar dates');
+      }
+      if (Array.isArray(json.data)) {
+        setBlockedDates(json.data);
+      }
+      showToast('Calendar availability updated!', 'success');
+      return true;
+    } catch (err: any) {
+      setBlockedDates(previous);
+      showToast(err?.message || 'Could not update calendar availability.', 'error');
+      return false;
+    }
+  };
+
   if (!isAuthorized) return null;
 
   return (
-    <div className="min-h-screen bg-slate-50 font-pd flex relative">
-      
-
+    <div className="min-h-screen bg-[#f5f7fa] font-poppins flex relative">
 
       {/* MOBILE OVERLAY */}
       <AnimatePresence>
@@ -1292,297 +1413,368 @@ export default function VendorDashboard() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-60 lg:hidden"
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-60 lg:hidden"
           />
         )}
       </AnimatePresence>
 
-      {/* SIDEBAR */}
-      <motion.aside 
+      {/* SIDEBAR — Matching Admin Enterprise SaaS Style */}
+      <motion.aside
         initial={false}
-        animate={{ 
-          width: sidebarOpen ? (isMobile ? 280 : 280) : (isMobile ? 0 : 88), 
-          opacity: sidebarOpen ? 1 : (isMobile ? 0 : 1),
-          x: isMobile && !sidebarOpen ? -280 : 0
+        animate={{
+          width: sidebarOpen ? 260 : isMobile ? 0 : 80,
+          opacity: sidebarOpen ? 1 : isMobile ? 0 : 1,
+          x: isMobile && !sidebarOpen ? -260 : 0,
         }}
-        transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-        className={`bg-white border-r border-slate-200/60 flex flex-col fixed md:sticky top-0 h-dvh z-70 md:z-50 overflow-hidden no-print shadow-[4px_0_24px_rgba(0,0,0,0.02)]`}
+        transition={{ type: 'spring', bounce: 0, duration: 0.25 }}
+        className="bg-white border-r border-slate-100 shadow-sm flex flex-col fixed lg:sticky top-0 h-dvh z-70 lg:z-50 overflow-hidden no-print shrink-0"
       >
-         <div className={`py-8 pb-4 flex-1 w-full scrollbar-hide overflow-y-auto overflow-x-hidden ${sidebarOpen ? 'px-8' : 'px-4'}`}>
-            <div className={`flex items-center ${sidebarOpen ? 'justify-between mb-16 px-2' : 'justify-center mb-16'}`}>
-               <Link href="/" className={`group ${sidebarOpen ? 'block' : 'hidden'}`}>
-                  <div className="flex flex-col items-start gap-1">
-                     <div className="w-40 h-10 relative">
-                        <Image 
-                           src={logo} 
-                           alt="PartyDial" 
-                           fill 
-                           className="object-contain object-left group-hover:scale-105 transition-transform duration-500" 
-                        />
-                     </div>
-                     <div className="flex items-center gap-2 ml-1">
-                        <div className="w-4 h-px bg-pd-pink/50"></div>
-                        <span className="text-[10px] font-semibold uppercase text-pd-pink tracking-widest opacity-90">Partner</span>
-                     </div>
-                  </div>
-               </Link>
-               <button 
-                  onClick={() => setSidebarOpen(!sidebarOpen)}
-                  className={`w-10 h-10 rounded-full bg-white flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all shadow-[0_8px_30px_rgba(0,0,0,0.08)] hover:shadow-md hover:bg-slate-50 active:scale-90 group/close border border-slate-50/50 ${!sidebarOpen ? 'mx-auto' : ''}`}
-                  title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
-               >
-                  {sidebarOpen ? (
-                    <PanelLeftClose size={20} strokeWidth={2} className="group-hover:-translate-x-0.5 transition-transform duration-300" />
-                  ) : (
-                    <PanelLeftOpen size={20} strokeWidth={2} className="group-hover:translate-x-0.5 transition-transform duration-300" />
-                  )}
-               </button>
-            </div>
-
-            <div className="space-y-1">
-               <span className={`text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-3 block ${sidebarOpen ? 'pl-4' : 'text-center pl-0'}`}>
-                  {sidebarOpen ? 'Main Menu' : 'Menu'}
-               </span>
-                {tabs
-                  .filter(item => {
-                    const isFree = venueProfile?.subscriptionPlan === 'free';
-                    if (isFree) {
-                      return ['overview', 'reviews'].includes(item.id);
-                    }
-                    return true;
-                  })
-                  .map(item => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      if (isMobile) setSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center ${sidebarOpen ? 'gap-3 px-4 justify-start' : 'justify-center px-0'} py-3 rounded-xl text-[14px] font-medium transition-colors duration-200 ${
-                      activeTab === item.id 
-                      ? 'bg-slate-900 text-white shadow-md' 
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
-                    title={!sidebarOpen ? item.label : undefined}
-                  >
-                    <div className={`transition-transform duration-300 ${activeTab === item.id ? 'scale-105 text-pd-pink' : ''}`}>
-                      {item.icon}
-                    </div>
-                    {sidebarOpen && (
-                      <span className="tracking-normal whitespace-nowrap">
-                        {venueProfile?.subscriptionPlan === 'free' && item.id === 'overview' ? 'My Listing' : item.label}
-                      </span>
-                    )}
-                  </button>
-                ))}
-             </div>
-
-              {/* Listing Management */}
-              <div className="space-y-1 mt-6 px-2">
-                 <span className={`text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2 block ${sidebarOpen ? 'pl-4' : 'text-center pl-0'}`}>
-                   {sidebarOpen ? 'Listing Details' : 'Listing'}
-                 </span>
-                 {[
-                   { id: 'profile', label: 'Venue Profile', icon: <User size={18} />, action: () => { setActiveTab('settings'); setSettingsSection('profile'); } },
-                   { id: 'photos', label: 'Upload Photos', icon: <ImageIcon size={18} />, action: () => { setActiveTab('settings'); setSettingsSection('photos'); } },
-                   { id: 'pricing', label: 'Manage Pricing', icon: <IndianRupee size={18} />, action: () => { setActiveTab('settings'); setSettingsSection('pricing'); } },
-                 ].map(item => (
-                   <button
-                     key={item.id}
-                     onClick={() => {
-                       item.action();
-                       if (isMobile) setSidebarOpen(false);
-                     }}
-                     className={`w-full flex items-center ${sidebarOpen ? 'gap-3 px-4 justify-start' : 'justify-center px-0'} py-2.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-pd-pink transition-all cursor-pointer`}
-                     title={!sidebarOpen ? item.label : undefined}
-                   >
-                     <div className="p-1.5 bg-slate-50 rounded-lg group-hover:bg-white transition-colors">
-                        {item.icon}
-                     </div>
-                     {sidebarOpen && <span className="whitespace-nowrap">{item.label}</span>}
-                   </button>
-                 ))}
+        {/* Brand Header (68px height matching Admin TopBar/Sidebar) */}
+        <div className={`h-[68px] flex items-center border-b border-slate-100 shrink-0 ${sidebarOpen ? 'justify-between px-5' : 'justify-center px-3'}`}>
+          {sidebarOpen && (
+            <Link href="/" className="flex items-center gap-2.5 no-underline">
+              <div className="w-28 h-8 relative">
+                <Image src={logo} alt="PartyDial" fill className="object-contain object-left" />
               </div>
+              <span className="font-semibold text-slate-800 text-sm tracking-tight border-l border-slate-200 pl-2.5">Partner</span>
+            </Link>
+          )}
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+            title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          >
+            {sidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          </button>
+        </div>
 
-             <div className="space-y-1 mt-6">
-                <span className={`text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2 block ${sidebarOpen ? 'pl-4' : 'text-center pl-0'}`}>
-                  System
-                </span>
-                {secondaryTabs.map(item => (
+        <div className="flex-1 overflow-y-auto scrollbar-hide py-4">
+          {/* Partner Profile Strip matching Admin Sidebar */}
+          {sidebarOpen && (
+            <div className="px-5 mb-5">
+              <div
+                onClick={() => {
+                  setActiveTab('settings');
+                  setSettingsSection('profile');
+                }}
+                className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 cursor-pointer hover:border-purple-200 transition-colors"
+              >
+                <div className="relative shrink-0">
+                  <div className="w-10 h-10 rounded-full grad-brand text-white flex items-center justify-center font-semibold text-sm shadow-sm">
+                    {(venueProfile?.venueName || userData?.name || 'P').charAt(0).toUpperCase()}
+                  </div>
+                  <div
+                    className={`absolute -right-0.5 bottom-0 w-3 h-3 border-2 border-white rounded-full ${
+                      !isRealtimeConnected ? 'bg-rose-500' : hasActivePaidPlan ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="text-xs font-semibold text-slate-800 truncate m-0">
+                    {venueProfile?.venueName || userData?.name || 'Your Venue'}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5 m-0">
+                    {planLabels[venueProfile?.subscriptionPlan] || (hasActivePaidPlan ? 'Paid Partner' : 'Free Plan')}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Main Menu */}
+          <div className="space-y-0.5">
+            {sidebarOpen && (
+              <h3 className="px-6 text-[10px] font-medium uppercase tracking-widest text-slate-400 mb-2">
+                Main Menu
+              </h3>
+            )}
+            {tabs
+              .filter((item) => {
+                const isFree = venueProfile?.subscriptionPlan === 'free';
+                if (isFree) {
+                  return ['overview', 'calendar', 'reviews'].includes(item.id);
+                }
+                return true;
+              })
+              .map((item) => {
+                const isActive = activeTab === item.id;
+                return (
                   <button
                     key={item.id}
                     onClick={() => {
                       setActiveTab(item.id);
                       if (isMobile) setSidebarOpen(false);
                     }}
-                    className={`w-full flex items-center ${sidebarOpen ? 'gap-3 px-4 justify-start' : 'justify-center px-0'} py-3 rounded-xl text-[14px] font-medium transition-colors duration-200 ${
-                      activeTab === item.id 
-                      ? 'bg-slate-900 text-white shadow-md' 
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    className={`w-full flex items-center transition-all cursor-pointer ${
+                      sidebarOpen
+                        ? `justify-between py-2.5 text-[13.5px] ${
+                            isActive
+                              ? 'bg-slate-50 text-[#9d50bb] border-l-4 border-[#9d50bb] pl-[20px] pr-6 font-semibold'
+                              : 'px-6 text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                          }`
+                        : `justify-center py-3 ${
+                            isActive
+                              ? 'text-[#9d50bb] bg-[#f6f3fa] border-l-4 border-[#9d50bb]'
+                              : 'text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                          }`
                     }`}
                     title={!sidebarOpen ? item.label : undefined}
                   >
-                    <div className={`transition-transform duration-300 ${activeTab === item.id ? 'scale-105 text-pd-pink' : ''}`}>
+                    <span className="flex items-center gap-3">
                       {item.icon}
-                    </div>
-                    {sidebarOpen && <span className="whitespace-nowrap">{item.label}</span>}
+                      {sidebarOpen && (
+                        <span className="whitespace-nowrap">
+                          {venueProfile?.subscriptionPlan === 'free' && item.id === 'overview'
+                            ? 'My Listing'
+                            : item.label}
+                        </span>
+                      )}
+                    </span>
+                    {sidebarOpen && isActive && <div className="w-1.5 h-1.5 rounded-full bg-[#9d50bb]" />}
                   </button>
-                ))}
-             </div>
+                );
+              })}
+          </div>
 
-         </div>
+          {/* Listing Details */}
+          <div className="space-y-0.5 mt-6">
+            {sidebarOpen && (
+              <h3 className="px-6 text-[10px] font-medium uppercase tracking-widest text-slate-400 mb-2">
+                Listing Details
+              </h3>
+            )}
+            {[
+              { id: 'profile', label: 'Venue Profile', icon: <User size={17} />, action: () => { setActiveTab('settings'); setSettingsSection('profile'); } },
+              { id: 'photos', label: 'Upload Photos', icon: <ImageIcon size={17} />, action: () => { setActiveTab('settings'); setSettingsSection('photos'); } },
+              { id: 'pricing', label: 'Manage Pricing', icon: <IndianRupee size={17} />, action: () => { setActiveTab('settings'); setSettingsSection('pricing_section'); } },
+            ].map((item) => {
+              const isSubActive =
+                activeTab === 'settings' &&
+                ((item.id === 'profile' && settingsSection === 'profile') ||
+                  (item.id === 'photos' && settingsSection === 'photos') ||
+                  (item.id === 'pricing' && settingsSection === 'pricing_section'));
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    item.action();
+                    if (isMobile) setSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center transition-all cursor-pointer ${
+                    sidebarOpen
+                      ? `justify-between py-2.5 text-[13.5px] ${
+                          isSubActive
+                            ? 'bg-slate-50 text-[#9d50bb] border-l-4 border-[#9d50bb] pl-[20px] pr-6 font-semibold'
+                            : 'px-6 text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                        }`
+                      : `justify-center py-3 ${
+                          isSubActive
+                            ? 'text-[#9d50bb] bg-[#f6f3fa] border-l-4 border-[#9d50bb]'
+                            : 'text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                        }`
+                  }`}
+                  title={!sidebarOpen ? item.label : undefined}
+                >
+                  <span className="flex items-center gap-3">
+                    {item.icon}
+                    {sidebarOpen && <span className="whitespace-nowrap">{item.label}</span>}
+                  </span>
+                  {sidebarOpen && isSubActive && <div className="w-1.5 h-1.5 rounded-full bg-[#9d50bb]" />}
+                </button>
+              );
+            })}
+          </div>
 
-         <div className={`mt-auto ${sidebarOpen ? 'p-6' : 'p-4 flex flex-col items-center'}`}>
-            <button 
-               onClick={handleLogout}
-               className={`w-full flex items-center ${sidebarOpen ? 'gap-3 px-4 justify-start' : 'justify-center px-0'} py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition-colors`}
-               title={!sidebarOpen ? "Sign Out" : undefined}
-            >
-               <LogOut size={20} />
-               {sidebarOpen && <span>Sign Out</span>}
-            </button>
-         </div>
+          {/* System */}
+          <div className="space-y-0.5 mt-6">
+            {sidebarOpen && (
+              <h3 className="px-6 text-[10px] font-medium uppercase tracking-widest text-slate-400 mb-2">
+                System
+              </h3>
+            )}
+            {secondaryTabs.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (isMobile) setSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center transition-all cursor-pointer ${
+                    sidebarOpen
+                      ? `justify-between py-2.5 text-[13.5px] ${
+                          isActive
+                            ? 'bg-slate-50 text-[#9d50bb] border-l-4 border-[#9d50bb] pl-[20px] pr-6 font-semibold'
+                            : 'px-6 text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                        }`
+                      : `justify-center py-3 ${
+                          isActive
+                            ? 'text-[#9d50bb] bg-[#f6f3fa] border-l-4 border-[#9d50bb]'
+                            : 'text-slate-600 hover:text-[#9d50bb] hover:bg-[#f6f3fa]'
+                        }`
+                  }`}
+                  title={!sidebarOpen ? item.label : undefined}
+                >
+                  <span className="flex items-center gap-3">
+                    {item.icon}
+                    {sidebarOpen && <span className="whitespace-nowrap">{item.label}</span>}
+                  </span>
+                  {sidebarOpen && isActive && <div className="w-1.5 h-1.5 rounded-full bg-[#9d50bb]" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className={`mt-auto border-t border-slate-100 ${sidebarOpen ? 'p-4' : 'p-3 flex flex-col items-center'}`}>
+          <button
+            onClick={handleLogout}
+            className={`w-full flex items-center ${sidebarOpen ? 'gap-3 px-3 justify-start' : 'justify-center px-0'} py-2.5 rounded-xl text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer`}
+            title={!sidebarOpen ? 'Sign Out' : undefined}
+          >
+            <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+              <LogOut size={15} />
+            </div>
+            {sidebarOpen && <span>Sign Out</span>}
+          </button>
+        </div>
       </motion.aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 min-h-screen flex flex-col max-h-screen overflow-y-scroll printable-main relative bg-slate-50">
-         
-          <header className="shrink-0 h-20 lg:h-24 bg-white/70 backdrop-blur-2xl border-b border-slate-200/50 px-6 lg:px-10 flex items-center justify-between sticky top-0 z-40 no-print transition-all duration-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_4px_20px_rgba(0,0,0,0.02)]">
-            
-            {/* Left Section: Context & Navigation */}
-            <div className="flex items-center gap-4 lg:gap-6">
+      <main className="flex-1 min-h-screen flex flex-col max-h-screen overflow-y-scroll printable-main relative bg-[#f5f7fa]">
+
+          {/* TOP BAR — Matching Admin 68px Clean Header */}
+          <header className="shrink-0 h-[68px] bg-white border-b border-slate-100 px-5 lg:px-8 flex items-center justify-between sticky top-0 z-40 no-print">
+
+            {/* Left Section: Menu & Page Title */}
+            <div className="flex items-center gap-3.5">
                {isMobile && !sidebarOpen && (
-                  <motion.button 
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                  <button
                     onClick={() => setSidebarOpen(true)}
-                    className="w-11 h-11 rounded-xl bg-white border border-slate-200/60 flex items-center justify-center text-slate-600 shadow-sm hover:border-slate-300 hover:text-slate-900 transition-all"
-                    title="Open sidebar"
+                    className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                    title="Open menu"
                   >
-                     <PanelLeftOpen size={20} strokeWidth={2} />
-                  </motion.button>
+                     <PanelLeftOpen size={18} />
+                  </button>
                )}
-               
-               <div className="flex flex-col justify-center">
-                  <div className="flex items-center gap-2 mb-1.5">
-                     <div className="px-2.5 py-0.5 bg-slate-100 rounded-md border border-slate-200/50 text-[10px] font-medium text-slate-500 uppercase tracking-wider leading-none">
-                        {formattedDate || 'Loading...'}
-                     </div>
-                  </div>
-                  <div className="text-xl lg:text-2xl font-bold font-heading tracking-tight leading-none flex items-center gap-2.5">
-                     <span className="capitalize text-slate-800">{activeTab}</span>
-                  </div>
+
+               <div className="flex items-center gap-3">
+                  <h1 className="text-base sm:text-lg font-semibold text-slate-800 capitalize tracking-tight m-0">
+                    {activeTab === 'overview' ? 'Partner Dashboard' : activeTab}
+                  </h1>
+                  <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-medium text-slate-500">
+                    {formattedDate || 'Today'}
+                  </span>
                </div>
             </div>
 
-            {/* Center Section: Plan Validity Status */}
+            {/* Right Section: Plan badge, Notifications & Partner Avatar */}
+            <div className="flex items-center gap-3 lg:gap-4">
+              <div className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
+                !isRealtimeConnected
+                  ? 'bg-rose-50 border-rose-200 text-rose-600'
+                  : hasActivePaidPlan
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-700'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${!isRealtimeConnected ? 'bg-rose-500' : hasActivePaidPlan ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <span>
+                  {!isRealtimeConnected
+                    ? 'Reconnecting'
+                    : (planLabels[venueProfile?.subscriptionPlan] || (hasActivePaidPlan ? 'Paid Partner' : 'Free Plan'))}
+                </span>
+              </div>
 
+              <div className="relative flex">
+                <button
+                  onClick={() => setShowNotifDropdown(!showNotifDropdown)}
+                  className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-center text-slate-600 hover:text-[#9d50bb] hover:bg-purple-50 transition-all relative cursor-pointer"
+                  aria-label="Notifications"
+                >
+                  <Bell size={17} />
+                  {unreadLeadsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-[#fe7096] text-white text-[9px] font-semibold flex items-center justify-center rounded-full border-2 border-white">
+                      {unreadLeadsCount}
+                    </span>
+                  )}
+                </button>
 
-            <div className="flex items-center gap-3 lg:gap-5">
+                <NotificationDropdown
+                  isOpen={showNotifDropdown}
+                  onClose={() => setShowNotifDropdown(false)}
+                  notifications={recentLeads}
+                  onViewAll={() => setActiveTab('leads')}
+                  lastClearedTime={lastClearedTime}
+                />
+              </div>
 
-               <div className="hidden sm:flex items-center gap-3 mr-2">
+              <div className="h-6 w-px bg-slate-200 hidden sm:block" />
 
-                 <div className="relative flex">
-                   <button 
-                     onClick={() => setShowNotifDropdown(!showNotifDropdown)}
-                     className="w-10 h-10 rounded-full bg-white border border-slate-200/60 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex items-center justify-center text-slate-600 hover:text-pd-pink hover:bg-slate-50 transition-all relative group"
-                   >
-                     <Bell size={18} className="group-hover:scale-110 transition-transform duration-300" />
-                     {unreadLeadsCount > 0 && (
-                       <span className="absolute -top-1 -right-1 w-4.5 h-4.5 bg-linear-to-tr from-pd-pink to-rose-500 text-white text-[9px] font-bold flex items-center justify-center rounded-full border-2 border-white shadow-md">
-                         {unreadLeadsCount}
-                       </span>
-                     )}
-                   </button>
-
-                   <NotificationDropdown 
-                     isOpen={showNotifDropdown}
-                     onClose={() => setShowNotifDropdown(false)}
-                     notifications={recentLeads}
-                     onViewAll={() => setActiveTab('leads')}
-                     lastClearedTime={lastClearedTime}
-                   />
-                 </div>
-               </div>
-               
-               <div className="hidden lg:block h-8 w-px bg-slate-200/50"></div>
-
-
-               <div 
-                  onClick={() => { setActiveTab('settings'); setSettingsSection('profile'); }}
-                  className="flex items-center gap-3 lg:gap-4 pl-1 cursor-pointer group hover:opacity-90 active:scale-[0.98] transition-all"
-               >
-                  <div className="text-right hidden md:flex flex-col items-end">
-                     <p className="text-[14px] font-bold text-slate-900 leading-none mb-1 group-hover:text-pd-pink transition-colors">{venueProfile?.venueName || userData?.name || "Your Venue"}</p>
-                      <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded border ${hasActivePaidPlan ? 'bg-emerald-50/50 border-emerald-100' : 'bg-slate-100/70 border-slate-200'}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${!isRealtimeConnected ? 'bg-rose-500' : hasActivePaidPlan ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-amber-500'}`}></span>
-                        <p className={`text-[10px] ${!isRealtimeConnected ? 'text-rose-600' : hasActivePaidPlan ? 'text-emerald-600' : 'text-slate-600'} font-semibold uppercase tracking-wider leading-none`}>
-                            {!isRealtimeConnected 
-                              ? 'Reconnecting' 
-                              : (planLabels[venueProfile?.subscriptionPlan] || (hasActivePaidPlan ? 'Live' : 'Standard'))}
-                        </p>
-                      </div>
-                  </div>
-                  <div className="relative">
-                     <div className="w-11.5 h-11.5 lg:w-12.5 lg:h-12.5 rounded-2xl bg-linear-to-tr from-pd-pink via-purple-500 to-emerald-400 p-0.5 shadow-lg shadow-slate-200/50 group-hover:shadow-pd-pink/20 group-hover:scale-105 transition-all duration-300">
-                        <div className="w-full h-full rounded-[14px] bg-white overflow-hidden flex items-center justify-center border-2 border-white">
-                           {(() => {
+              <div
+                onClick={() => { setActiveTab('settings'); setSettingsSection('profile'); }}
+                className="flex items-center gap-2.5 cursor-pointer group"
+              >
+                <div className="text-right hidden md:flex flex-col items-end">
+                  <p className="text-xs font-semibold text-slate-800 leading-none mb-0.5 group-hover:text-[#9d50bb] transition-colors">
+                    {venueProfile?.venueName || userData?.name || 'Your Venue'}
+                  </p>
+                  <p className="text-[10px] text-slate-400 leading-none">
+                    {userData?.email || 'Manage Profile'}
+                  </p>
+                </div>
+                <div className="w-9 h-9 rounded-full grad-brand p-0.5 shadow-sm">
+                  <div className="w-full h-full rounded-full bg-white overflow-hidden flex items-center justify-center">
+                    {(() => {
+                      try {
+                        const photos = typeof venueProfile?.photos === 'string' ? JSON.parse(venueProfile.photos) : venueProfile?.photos;
+                        let avatar = null;
+                        if (Array.isArray(photos)) {
+                          let firstPhoto = null;
+                          for (const p of photos) {
+                            if (typeof p === 'object' && p !== null) {
+                              if (!firstPhoto) firstPhoto = p;
+                              if (p.category === 'Profile') { avatar = p; break; }
+                            }
+                            if (typeof p === 'string') {
                               try {
-                                 const photos = typeof venueProfile?.photos === 'string' ? JSON.parse(venueProfile.photos) : venueProfile?.photos;
-                                 let avatar = null;
-                                 if (Array.isArray(photos)) {
-                                     let firstPhoto = null;
-                                     for (const p of photos) {
-                                         if (typeof p === 'object' && p !== null) {
-                                             if (!firstPhoto) firstPhoto = p;
-                                             if (p.category === 'Profile') { avatar = p; break; }
-                                         }
-                                         if (typeof p === 'string') {
-                                             try {
-                                                 const obj = JSON.parse(p);
-                                                 if (!firstPhoto && obj) firstPhoto = obj;
-                                                 if (obj && obj.category === 'Profile') { avatar = obj; break; }
-                                             } catch(e) {
-                                                 if (!firstPhoto) firstPhoto = { id: p };
-                                             }
-                                         }
-                                     }
-                                     if (!avatar) avatar = firstPhoto;
-                                 }
-                                 if (avatar) {
-                                    return (
-                                       <Image 
-                                          src={`https://sgp.cloud.appwrite.io/v1/storage/buckets/venues_photos/files/${avatar.id}/view?project=69ae84bc001ca4edf8c2`} 
-                                          alt="Venue Profile" 
-                                          width={48} 
-                                          height={48} 
-                                          className="object-cover w-full h-full" 
-                                       />
-                                    );
-                                 }
-                              } catch (e) { console.error('Failed to parse avatar:', e); }
-                              return (
-                                 <Image 
-                                    src={`https://i.pravatar.cc/100?u=${encodeURIComponent((venueProfile?.venueName || 'partner').trim())}`} 
-                                    alt="Default Profile" 
-                                    width={48} 
-                                    height={48} 
-                                    className="grayscale-[0.4]" 
-                                 />
-                              );
-                           })()}
-                        </div>
-                     </div>
-                     <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center border-2 border-white">
-                        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                     </div>
+                                const obj = JSON.parse(p);
+                                if (!firstPhoto && obj) firstPhoto = obj;
+                                if (obj && obj.category === 'Profile') { avatar = obj; break; }
+                              } catch {
+                                if (!firstPhoto) firstPhoto = { id: p };
+                              }
+                            }
+                          }
+                          if (!avatar) avatar = firstPhoto;
+                        }
+                        if (avatar) {
+                          return (
+                            <Image
+                              src={`https://sgp.cloud.appwrite.io/v1/storage/buckets/venues_photos/files/${avatar.id}/view?project=69ae84bc001ca4edf8c2`}
+                              alt="Venue Profile"
+                              width={36}
+                              height={36}
+                              className="object-cover w-full h-full"
+                            />
+                          );
+                        }
+                      } catch {}
+                      return (
+                        <span className="text-xs font-semibold text-[#9d50bb]">
+                          {(venueProfile?.venueName || userData?.name || 'P').charAt(0).toUpperCase()}
+                        </span>
+                      );
+                    })()}
                   </div>
-               </div>
+                </div>
+              </div>
             </div>
          </header>
 
          {/* DASHBOARD CONTENT */}
-         <div className="p-4 lg:p-8">
+         <div className="p-4 sm:p-6 lg:p-8">
             
 
 
@@ -1608,36 +1800,33 @@ export default function VendorDashboard() {
                   updateLeadRemark={updateLeadRemark}
                   updateLeadReminder={updateLeadReminder}
                   vendorEmail={userData?.email || venueProfile?.email || ''}
+                  venueId={venueProfile?.$id || ''}
                   setActiveTab={setActiveTab}
                   searchTerm={searchTerm}
                   setSearchTerm={setSearchTerm}
                   onOpenAdvancedFilter={() => setIsAdvancedFilterOpen(true)}
                 />
               ) : (
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex flex-col items-center justify-center min-h-125 bg-white rounded-[40px] border border-slate-100 shadow-pd-soft p-12 text-center"
-                >
-                   <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mb-6 mx-auto shadow-inner">
-                      <Zap size={36} className="fill-amber-500 animate-pulse" />
+                <div className="flex flex-col items-center justify-center min-h-[420px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-10 text-center">
+                   <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-500 mb-5 border border-amber-100">
+                      <Zap size={28} />
                    </div>
-                   <h3 className="text-2xl font-bold font-heading text-slate-900 tracking-tight mb-3">Direct Leads Restricted</h3>
-                   <p className="text-slate-500 font-normal max-w-md mx-auto mb-8 leading-relaxed">
-                      Your profile is currently on the <span className="text-slate-900 font-semibold">Free Plan</span>. Purchase a subscription to unlock real-time inquiries, lead management tools, and customer contact details.
+                   <h3 className="text-xl font-semibold text-slate-900 mb-2">Direct Leads Restricted</h3>
+                   <p className="text-slate-500 text-sm max-w-md mx-auto mb-6 leading-relaxed">
+                      Your profile is currently on the <span className="text-slate-800 font-medium">Free Plan</span>. Activate a subscription to unlock real-time inquiries, lead CRM tools, and customer contact details.
                    </p>
-                   <div className="flex flex-col sm:flex-row gap-4 items-center">
+                   <div className="flex flex-col sm:flex-row gap-3 items-center">
                       <button 
                          onClick={() => setShowInquiryPopup(true)}
-                         className="px-8 py-4 bg-slate-900 text-white text-xs font-semibold rounded-2xl hover:bg-pd-pink transition-all shadow-xl active:scale-95 flex items-center gap-2"
+                         className="px-6 py-3 grad-brand text-white text-xs font-medium rounded-xl hover:opacity-95 transition-all shadow-sm flex items-center gap-2 cursor-pointer"
                        >
-                          Unlock All Features <ArrowUpRight size={16} />
+                          Unlock All Features <ArrowUpRight size={15} />
                        </button>
-                      <button onClick={() => setActiveTab('support')} className="text-xs font-semibold text-slate-400 hover:text-slate-900 transition-colors">
+                      <button onClick={() => setActiveTab('support')} className="px-4 py-2.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer">
                          Talk to Support
                       </button>
                    </div>
-                </motion.div>
+                </div>
               )
             )}
 
@@ -1660,19 +1849,21 @@ export default function VendorDashboard() {
                 totalWithTax={totalWithTax}
               />
               ) : (
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex flex-col items-center justify-center min-h-125 bg-white rounded-3xl border border-white shadow-pd-soft p-12 text-center"
-                >
-                   <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center text-blue-500 mb-6 mx-auto">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>
+                <div className="flex flex-col items-center justify-center min-h-[420px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-10 text-center">
+                   <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 mb-5 border border-blue-100">
+                      <FileText size={28} />
                    </div>
-                   <h3 className="text-2xl font-bold font-heading text-slate-900 tracking-tight mb-3">Quotations Locked</h3>
-                   <p className="text-slate-500 font-normal max-w-md mx-auto mb-8 leading-relaxed">
+                   <h3 className="text-xl font-semibold text-slate-900 mb-2">Quotations Locked</h3>
+                   <p className="text-slate-500 text-sm max-w-md mx-auto mb-6 leading-relaxed">
                       Sending professional quotations and tracking their status requires an active subscription. Upgrade your plan to use this feature.
                    </p>
-                </motion.div>
+                   <button 
+                      onClick={() => setShowInquiryPopup(true)}
+                      className="px-6 py-3 grad-brand text-white text-xs font-medium rounded-xl hover:opacity-95 transition-all shadow-sm cursor-pointer"
+                   >
+                      Upgrade Plan
+                   </button>
+                </div>
               )
             )}
 
@@ -1685,38 +1876,31 @@ export default function VendorDashboard() {
                   setActiveTab={setActiveTab}
                 />
               ) : (
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex flex-col items-center justify-center min-h-125 bg-white rounded-3xl border border-white shadow-pd-soft p-12 text-center"
-                >
-                   <div className="w-20 h-20 bg-pd-purple/5 rounded-full flex items-center justify-center text-pd-purple mb-6 mx-auto">
-                      <Target size={36} className="animate-bounce" />
+                <div className="flex flex-col items-center justify-center min-h-[420px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-10 text-center">
+                   <div className="w-16 h-16 bg-purple-50 rounded-2xl flex items-center justify-center text-[#9d50bb] mb-5 border border-purple-100">
+                      <Target size={28} />
                    </div>
-                   <h3 className="text-2xl font-bold font-heading text-slate-900 tracking-tight mb-3">Pipeline Locked</h3>
-                   <p className="text-slate-500 font-normal max-w-md mx-auto mb-8 leading-relaxed">
+                   <h3 className="text-xl font-semibold text-slate-900 mb-2">Pipeline Locked</h3>
+                   <p className="text-slate-500 text-sm max-w-md mx-auto mb-6 leading-relaxed">
                       Managing your sales pipeline and booking flow requires an active subscription. Upgrade today to start converting inquiries into bookings.
                    </p>
                    <button 
                       onClick={() => setShowInquiryPopup(true)}
-                      className="px-8 py-4 bg-pd-purple text-white text-xs font-semibold rounded-2xl hover:bg-slate-900 transition-all shadow-xl active:scale-95 flex items-center gap-2"
+                      className="px-6 py-3 grad-brand text-white text-xs font-medium rounded-xl hover:opacity-95 transition-all shadow-sm cursor-pointer"
                    >
                       Activate Sales Pipeline
                    </button>
-                </motion.div>
+                </div>
               )
             )}
             {activeTab === 'calendar' && (
-              <VenueCalendar 
-                currentMonth={currentMonth}
-                setCurrentMonth={setCurrentMonth}
-                calendarView={calendarView}
-                setCalendarView={setCalendarView}
-                selectedDay={selectedDay}
-                setSelectedDay={setSelectedDay}
+              <VenueCalendar
+                venueId={venueProfile?.$id}
+                venueName={venueProfile?.venueName}
+                blockedDates={blockedDates}
+                onSaveBlockedDates={handleSaveBlockedDates}
                 calendarEvents={calendarEvents}
-                setIsBookingModalOpen={setIsBookingModalOpen}
-                setNewBookingDay={setNewBookingDay}
+                showToast={showToast}
               />
             )}
 
@@ -1729,19 +1913,21 @@ export default function VendorDashboard() {
                 showToast={showToast}
               />
               ) : (
-                <motion.div 
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex flex-col items-center justify-center min-h-125 bg-white rounded-3xl border border-white shadow-pd-soft p-12 text-center"
-                >
-                   <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center text-amber-500 mb-6 mx-auto">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <div className="flex flex-col items-center justify-center min-h-[420px] bg-white rounded-2xl border border-slate-200/80 shadow-sm p-10 text-center">
+                   <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-500 mb-5 border border-amber-100">
+                      <Star size={28} />
                    </div>
-                   <h3 className="text-2xl font-bold font-heading text-slate-900 tracking-tight mb-3">Reviews Locked</h3>
-                   <p className="text-slate-500 font-normal max-w-md mx-auto mb-8 leading-relaxed">
+                   <h3 className="text-xl font-semibold text-slate-900 mb-2">Reviews Locked</h3>
+                   <p className="text-slate-500 text-sm max-w-md mx-auto mb-6 leading-relaxed">
                       Responding to customer reviews and managing your reputation requires an active subscription. Upgrade your plan to use this feature.
                    </p>
-                </motion.div>
+                   <button 
+                      onClick={() => setShowInquiryPopup(true)}
+                      className="px-6 py-3 grad-brand text-white text-xs font-medium rounded-xl hover:opacity-95 transition-all shadow-sm cursor-pointer"
+                   >
+                      Upgrade Plan
+                   </button>
+                </div>
               )
             )}
 

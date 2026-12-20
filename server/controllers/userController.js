@@ -1,6 +1,12 @@
 const { users } = require('../config/appwrite');
 const { ID, Query } = require('node-appwrite');
 
+function sanitizePrefs(prefs = {}) {
+  if (!prefs || typeof prefs !== 'object') return {};
+  const { resetToken: _rt, resetExpires: _re, ...safePrefs } = prefs;
+  return safePrefs;
+}
+
 // GET all system users (Appwrite accounts) with their preferences
 exports.getAllUsers = async (req, res) => {
   try {
@@ -13,7 +19,7 @@ exports.getAllUsers = async (req, res) => {
     const usersWithPrefs = await Promise.all(result.users.map(async (user) => {
       try {
         const prefs = await users.getPrefs(user.$id);
-        return { ...user, prefs };
+        return { ...user, prefs: sanitizePrefs(prefs) };
       } catch (err) {
         console.warn(`Could not fetch prefs for user ${user.$id}:`, err.message);
         return { ...user, prefs: {} };
@@ -36,45 +42,70 @@ exports.getUserById = async (req, res) => {
   try {
     const user = await users.get(req.params.id);
     const prefs = await users.getPrefs(req.params.id);
-    return res.status(200).json({ status: 'success', data: { ...user, prefs } });
+    return res.status(200).json({ status: 'success', data: { ...user, prefs: sanitizePrefs(prefs) } });
   } catch (error) {
     console.error('Error fetching user:', error);
     return res.status(500).json({ status: 'error', message: error.message });
   }
 };
 
+const ALL_MODULES = ['Dashboard', 'Venues', 'Approvals', 'Leads', 'Billing', 'Users', 'Settings'];
+
 // POST create a new admin/team user
 exports.createUser = async (req, res) => {
   try {
-    const { name, email, password, role, region, state, city, pincode, reportingTo, moduleAccess } = req.body;
+    const { name, email, password, role, region, state, city, pincode, reportingTo, moduleAccess, assignedVenues } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ status: 'error', message: 'Name, email, and password are required.' });
     }
 
-    const newUser = await users.create(ID.unique(), email, undefined, password, name);
+    const cleanPass = String(password).trim();
+    if (cleanPass.length < 8) {
+      return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters.' });
+    }
 
-    // Store extra metadata in Appwrite user prefs
-    await users.updatePrefs(newUser.$id, {
-      role: role || 'BDE',
+    const cleanRole = role || 'Sales Executive';
+    const resolvedModules =
+      cleanRole === 'Super Admin'
+        ? ALL_MODULES
+        : Array.isArray(moduleAccess) && moduleAccess.length > 0
+        ? moduleAccess
+        : ['Dashboard'];
+
+    const newUser = await users.create(ID.unique(), email.trim(), undefined, cleanPass, name.trim());
+
+    const prefsPayload = {
+      role: cleanRole,
       region: region || '',
       state: state || '',
       city: city || '',
       pincode: pincode || '',
       reportingTo: reportingTo || '',
-      moduleAccess: JSON.stringify(moduleAccess || ['Dashboard']),
-      assignedVenues: JSON.stringify(req.body.assignedVenues || []),
+      moduleAccess: JSON.stringify(resolvedModules),
+      assignedVenues: JSON.stringify(Array.isArray(assignedVenues) ? assignedVenues : []),
       status: 'Active',
-    });
+    };
+
+    await users.updatePrefs(newUser.$id, prefsPayload);
 
     return res.status(201).json({
       status: 'success',
       message: 'User created successfully',
-      data: newUser,
+      data: { ...newUser, prefs: sanitizePrefs(prefsPayload) },
     });
   } catch (error) {
     console.error('Error creating user:', error);
-    return res.status(500).json({ status: 'error', message: error.message });
+    if (error.code === 409) {
+      return res.status(409).json({
+        status: 'error',
+        message: 'A user with this email already exists.',
+      });
+    }
+    return res.status(error.code && error.code < 600 ? error.code : 500).json({
+      status: 'error',
+      message: error.message || 'Failed to create team member.',
+    });
   }
 };
 
@@ -82,20 +113,44 @@ exports.createUser = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, role, region, state, city, pincode, reportingTo, moduleAccess, status } = req.body;
+    const { name, password, role, region, state, city, pincode, reportingTo, moduleAccess, assignedVenues, status } = req.body;
 
-    if (name) await users.updateName(id, name);
+    if (name && String(name).trim()) {
+      await users.updateName(id, String(name).trim());
+    }
+    if (password && String(password).trim()) {
+      const cleanPass = String(password).trim();
+      if (cleanPass.length < 8) {
+        return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters.' });
+      }
+      await users.updatePassword(id, cleanPass);
+    }
+
+    const existingPrefs = await users.getPrefs(id).catch(() => ({}));
+    const resolvedRole = role || existingPrefs.role || 'Sales Executive';
+    const resolvedModules =
+      resolvedRole === 'Super Admin'
+        ? JSON.stringify(ALL_MODULES)
+        : moduleAccess !== undefined
+        ? JSON.stringify(Array.isArray(moduleAccess) ? moduleAccess : ['Dashboard'])
+        : existingPrefs.moduleAccess || JSON.stringify(['Dashboard']);
+
+    const resolvedVenues =
+      assignedVenues !== undefined
+        ? JSON.stringify(Array.isArray(assignedVenues) ? assignedVenues : [])
+        : existingPrefs.assignedVenues || JSON.stringify([]);
 
     await users.updatePrefs(id, {
-      role: role || 'BDE',
-      region: region || '',
-      state: state || '',
-      city: city || '',
-      pincode: pincode || '',
-      reportingTo: reportingTo || '',
-      moduleAccess: JSON.stringify(moduleAccess || ['Dashboard']),
-      assignedVenues: JSON.stringify(req.body.assignedVenues || []),
-      status: status || 'Active',
+      ...existingPrefs,
+      role: resolvedRole,
+      region: region ?? existingPrefs.region ?? '',
+      state: state ?? existingPrefs.state ?? '',
+      city: city ?? existingPrefs.city ?? '',
+      pincode: pincode ?? existingPrefs.pincode ?? '',
+      reportingTo: reportingTo ?? existingPrefs.reportingTo ?? '',
+      moduleAccess: resolvedModules,
+      assignedVenues: resolvedVenues,
+      status: status || existingPrefs.status || 'Active',
     });
 
     const updated = await users.get(id);
@@ -104,11 +159,14 @@ exports.updateUser = async (req, res) => {
     return res.status(200).json({
       status: 'success',
       message: 'User updated successfully',
-      data: { ...updated, prefs },
+      data: { ...updated, prefs: sanitizePrefs(prefs) },
     });
   } catch (error) {
     console.error('Error updating user:', error);
-    return res.status(500).json({ status: 'error', message: error.message });
+    return res.status(error.code && error.code < 600 ? error.code : 500).json({
+      status: 'error',
+      message: error.message || 'Failed to update user.',
+    });
   }
 };
 
@@ -155,7 +213,7 @@ exports.sendProfileReminders = async (req, res) => {
     const result = await databases.listDocuments(
       DATABASE_ID,
       VENUES_COLLECTION_ID,
-      [Query.equal('onboardingComplete', false)]
+      [Query.equal('onboardingComplete', false), Query.limit(1000)]
     );
 
     const remindersSent = [];

@@ -1,151 +1,140 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay } from 'swiper/modules';
-import type { Swiper as SwiperType } from 'swiper';
-import { ArrowRight } from 'lucide-react';
-
-import 'swiper/css';
-
-interface PromoSlideData {
-  id: string;
-  headline: string;
-  description: string;
-  ctaText: string;
-  ctaHref: string;
-  image: string;
-  alt: string;
-}
-
-const PROMO_SLIDES: PromoSlideData[] = [
-  {
-    id: 'promo-1',
-    headline: 'Host Your Own Party',
-    description: 'Discover the perfect venue for your next celebration.',
-    ctaText: 'Explore Venues',
-    ctaHref: '/venues',
-    image: '/venues/royal-ballroom.png',
-    alt: 'Luxury banquet hall for hosting parties',
-  },
-  {
-    id: 'promo-2',
-    headline: 'Make Every Celebration Special',
-    description: 'Find beautiful spaces for birthdays, anniversaries and special moments.',
-    ctaText: 'Find Your Venue',
-    ctaHref: '/venues?category=Birthday%20Venues',
-    image: '/venues/rooftop.png',
-    alt: 'Rooftop celebration venue',
-  },
-  {
-    id: 'promo-3',
-    headline: 'Your Celebration, Your Venue',
-    description: 'Explore banquet halls, farmhouses, resorts and party spaces.',
-    ctaText: 'Discover Now',
-    ctaHref: '/venues?category=Farmhouses',
-    image: '/venues/garden.png',
-    alt: 'Outdoor garden and farmhouse venue',
-  },
-  {
-    id: 'promo-4',
-    headline: 'Plan Your Perfect Event',
-    description: 'Discover amazing venues and make your next celebration unforgettable.',
-    ctaText: 'Explore Venues',
-    ctaHref: '/venues',
-    image: '/venues/palace-hotel.png',
-    alt: 'Grand palace hotel celebration space',
-  },
-];
+import { ArrowRight, Plus, Ticket } from 'lucide-react';
+import { PartyEvent, getStoredParties } from '@/data/parties';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
+import PartyCard from '@/shared/components/parties/PartyCard';
 
 export default function HostYourOwnParty() {
-  const swiperRef = useRef<SwiperType | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [featuredParties, setFeaturedParties] = useState<PartyEvent[]>([]);
+
+  useEffect(() => {
+    const sync = () => {
+      const all = getStoredParties();
+      setFeaturedParties(all.slice(0, 3));
+    };
+    sync();
+    window.addEventListener('partydial-parties-updated', sync);
+    window.addEventListener('partydial-bookings-updated', sync);
+    window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('partydial-parties-updated', sync);
+      window.removeEventListener('partydial-bookings-updated', sync);
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, []);
 
   return (
     <section
-      aria-label="Host Your Own Party"
+      aria-label="Host Your Own Party and Live Ticketed Events"
       className="w-full bg-white py-8 md:py-12"
     >
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
-        <div className="relative rounded-[28px] md:rounded-[32px] overflow-hidden shadow-[0_12px_36px_-10px_rgba(0,0,0,0.14)] border border-[#EAEAEA]">
-          <Swiper
-            modules={[Autoplay]}
-            onSwiper={(swiper) => {
-              swiperRef.current = swiper;
-            }}
-            onSlideChange={(swiper) => {
-              setActiveIndex(swiper.realIndex);
-            }}
-            autoplay={{
-              delay: 5500,
-              disableOnInteraction: false,
-              pauseOnMouseEnter: true,
-            }}
-            loop
-            speed={600}
-            className="w-full h-[175px] sm:h-[195px] md:h-[225px]"
-          >
-            {PROMO_SLIDES.map((slide) => (
-              <SwiperSlide key={slide.id} className="relative w-full h-full">
-                <Image
-                  src={slide.image}
-                  alt={slide.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 1280px"
-                  className="object-cover"
-                />
-                {/* Subtle dark overlay for centered headline readability */}
-                <div className="absolute inset-0 bg-black/55" />
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 space-y-10">
+        {/* Single Theme-Gradient Banner with Party Background Image */}
+        <div className="relative rounded-[28px] md:rounded-[32px] overflow-hidden shadow-[0_14px_40px_-10px_rgba(124,58,237,0.28)] border border-white/15 bg-[#1A0B2E]">
+          <Image
+            src={STOCK_PHOTOS.djNightlife}
+            alt="Vibrant party crowd and lights"
+            fill
+            sizes="(max-width: 768px) 100vw, 1440px"
+            className="object-cover object-center opacity-55"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A0B2E]/85 via-[#6D28D9]/75 to-[#BE185D]/80"
+          />
+          {/* Soft PartyDial Brand Ambient Glows */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 -left-16 w-72 h-72 rounded-full bg-pd-pink/30 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-pd-blue/35 blur-3xl"
+          />
 
-                {/* Centered Content */}
-                <div className="relative z-10 h-full flex flex-col items-center justify-center text-center px-6 pb-6">
-                  <h2
-                    className="text-2xl sm:text-3xl md:text-[38px] font-bold text-white tracking-tight leading-tight"
-                    style={{ fontFamily: 'Poppins, sans-serif' }}
-                  >
-                    {slide.headline}
-                  </h2>
-                  <p className="mt-1.5 text-[13px] sm:text-sm md:text-base text-white/90 font-normal max-w-xl line-clamp-1">
-                    {slide.description}
-                  </p>
-                  <div className="mt-3.5">
-                    <Link
-                      href={slide.ctaHref}
-                      className="inline-flex items-center gap-1.5 bg-[#e11d48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-full shadow-sm transition-all duration-200 active:scale-[0.98]"
-                      style={{ fontFamily: 'Poppins, sans-serif' }}
-                    >
-                      <span>{slide.ctaText}</span>
-                      <ArrowRight size={14} />
-                    </Link>
-                  </div>
-                </div>
-              </SwiperSlide>
-            ))}
-          </Swiper>
-
-          {/* Centered Pagination Indicators */}
-          <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
-            {PROMO_SLIDES.map((slide, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => swiperRef.current?.slideToLoop(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  aria-current={isActive ? 'true' : undefined}
-                  className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-300 ${
-                    isActive
-                      ? 'bg-[#e11d48] scale-110'
-                      : 'bg-white/60 hover:bg-white'
-                  }`}
-                />
-              );
-            })}
+          <div className="relative z-10 min-h-[215px] sm:min-h-[230px] md:min-h-[250px] flex flex-col items-center justify-center text-center px-6 py-8">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 border border-white/20 backdrop-blur-xs text-[11px] font-semibold text-white mb-2.5">
+              <Ticket size={12} aria-hidden="true" />
+              New • Instant QR Party Passes
+            </span>
+            <h2
+              className="text-2xl sm:text-3xl md:text-[38px] font-bold text-white tracking-tight leading-tight"
+              style={{ fontFamily: 'Poppins, sans-serif' }}
+            >
+              Host Your Own Party
+            </h2>
+            <p className="mt-1.5 text-[13px] sm:text-sm md:text-base text-white/90 font-normal max-w-2xl">
+              Sell passes, book VIP tables, or throw a private BYOB house party — all in one place.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <Link
+                href="/parties"
+                prefetch={false}
+                className="inline-flex items-center gap-1.5 bg-[#e11d48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-md shadow-black/20 transition-all duration-200 active:scale-[0.98]"
+                style={{ fontFamily: 'Poppins, sans-serif' }}
+              >
+                <Ticket size={14} aria-hidden="true" />
+                <span>Explore Live Parties</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/host-party"
+                prefetch={false}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-900 text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-md shadow-black/15 transition-all duration-200 active:scale-[0.98]"
+                style={{ fontFamily: 'Poppins, sans-serif' }}
+              >
+                <Plus size={14} className="text-[#e11d48]" aria-hidden="true" />
+                <span>Host a Party</span>
+              </Link>
+            </div>
           </div>
         </div>
+
+        {/* Trending Parties Preview Strip */}
+        {featuredParties.length > 0 && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                  Trending <span className="pd-gradient-text">Live Parties</span>
+                </h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Book passes for venue nights, pool cabanas &amp; curated house parties near you
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Link
+                  href="/host-party"
+                  prefetch={false}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 text-[#e11d48] hover:bg-rose-100 text-xs sm:text-sm font-bold transition-colors"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Host Your Party
+                </Link>
+                <Link
+                  href="/parties"
+                  prefetch={false}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-800 hover:border-[#e11d48]/40 text-xs sm:text-sm font-bold transition-colors"
+                >
+                  View All Parties
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {featuredParties.map((party) => (
+                <PartyCard key={party.id} party={party} />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

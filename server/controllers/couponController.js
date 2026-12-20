@@ -5,7 +5,7 @@ const COUPONS_COLLECTION_ID = process.env.APPWRITE_COUPONS_COLLECTION_ID || 'cou
 
 exports.getAllCoupons = async (req, res) => {
   try {
-    const result = await databases.listDocuments(DATABASE_ID, COUPONS_COLLECTION_ID, [Query.orderDesc('$createdAt')]);
+    const result = await databases.listDocuments(DATABASE_ID, COUPONS_COLLECTION_ID, [Query.orderDesc('$createdAt'), Query.limit(500)]);
     res.json({ status: 'success', data: result.documents });
   } catch (error) {
     res.status(500).json({ status: 'error', message: error.message });
@@ -90,8 +90,11 @@ exports.deleteCoupon = async (req, res) => {
 exports.validateCoupon = async (req, res) => {
   try {
     const { code } = req.body;
+    if (!code || typeof code !== 'string' || !code.trim()) {
+      return res.status(400).json({ status: 'error', message: 'Coupon code is required' });
+    }
     const result = await databases.listDocuments(DATABASE_ID, COUPONS_COLLECTION_ID, [
-      Query.equal('code', code.toUpperCase()),
+      Query.equal('code', code.trim().toUpperCase()),
       Query.equal('status', 'active')
     ]);
 

@@ -17,10 +17,17 @@ exports.getEligibleUsers = async (req, res) => {
 exports.grantAccess = async (req, res) => {
   try {
     const { venueId, days, startDate, planName = 'Manual Access' } = req.body;
+    const parsedDays = parseInt(String(days || ''), 10);
+    if (!venueId || !Number.isFinite(parsedDays) || parsedDays < 1) {
+      return res.status(400).json({ status: 'error', message: 'Valid venueId and positive days are required.' });
+    }
     
     const start = new Date(startDate || new Date());
+    if (Number.isNaN(start.getTime())) {
+      return res.status(400).json({ status: 'error', message: 'Invalid startDate provided.' });
+    }
     const expiry = new Date(start);
-    expiry.setDate(start.getDate() + parseInt(days));
+    expiry.setDate(start.getDate() + parsedDays);
 
     // --- FETCH & UPDATE BILLING DETAILS FOR PAID_SINCE ---
     let billingDetails = '{}';

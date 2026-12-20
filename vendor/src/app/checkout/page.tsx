@@ -9,165 +9,227 @@ import {
   Check, 
   ArrowRight, 
   Lock, 
-  CreditCard, 
   User, 
   Phone, 
   Mail, 
   Building2, 
-  MapPin, 
-  Sparkle, 
   FileText,
   AlertCircle,
   Loader2,
-  ChevronLeft,
-  Tag,
-  CheckCircle2,
-  RefreshCw,
-  X
+  ChevronLeft
 } from 'lucide-react';
 import { account, databases, DATABASE_ID, VENUES_COLLECTION_ID, Query } from '@/lib/appwrite';
 
 // Pricing plans configured for checkout
+type VenueSegment = 'above100' | 'below100';
+type BillingDuration = 'quarterly' | 'halfYearly' | 'annually';
+
 interface PlanOption {
   id: string;
-  duration: 'monthly' | 'quarterly' | 'halfYearly' | 'annually';
+  segment: VenueSegment;
+  duration: BillingDuration;
   name: string;
   periodLabel: string;
-  monthlyMrp: number;
+  paxLabel: string;
+  venueTypesLabel: string;
+  weddingLeadsIncluded: boolean;
   monthlyRate: number;
   baseTotalPrice: number;
   gstAmount: number;        // 18% GST
   totalWithGst: number;     // Final payable
-  savingsPercent: number;
   features: string[];
 }
 
 const CHECKOUT_PLANS: Record<string, PlanOption> = {
-  monthly: {
-    id: 'monthly',
-    duration: 'monthly',
-    name: 'Monthly Plan',
-    periodLabel: '1 Month',
-    monthlyMrp: 8999,
-    monthlyRate: 7000,
-    baseTotalPrice: 5932,
-    gstAmount: 1068,         // 5932 + 1068 = 7000
-    totalWithGst: 7000,
-    savingsPercent: 22,
-    features: [
-      'Unlimited Customer Inquiries',
-      'Instant Email Lead Alerts',
-      'Complete Venue Profile & Showcase',
-      'Standard City Search Placement',
-      'Lead CRM & Status Pipeline',
-      'Quotation & Digital Invoice Maker'
-    ]
-  },
-  quarterly: {
-    id: 'quarterly',
+  above100_quarterly: {
+    id: 'above100_quarterly',
+    segment: 'above100',
     duration: 'quarterly',
     name: 'Quarterly Plan',
     periodLabel: '3 Months',
-    monthlyMrp: 8999,
-    monthlyRate: 5000,
-    baseTotalPrice: 12712,
-    gstAmount: 2288,        // 12712 + 2288 = 15000
-    totalWithGst: 15000,
-    savingsPercent: 44,
+    paxLabel: 'Above 100 PAX',
+    venueTypesLabel: 'Resorts, Hotels, Banquets & Lawns',
+    weddingLeadsIncluded: true,
+    monthlyRate: 7999,
+    baseTotalPrice: 20336,
+    gstAmount: 3661,         // 20336 + 3661 = 23997
+    totalWithGst: 23997,
     features: [
-      'Unlimited Customer Inquiries',
-      'Instant Email Lead Alerts',
+      'For Venues Above 100 PAX Capacity',
+      'All Event Categories Incl. Wedding Leads',
+      'Unlimited Verified Customer Inquiries',
       'Priority City Search Placement',
       'Direct WhatsApp & Phone Connect',
-      'Lead CRM & Status Pipeline',
-      'Quotation & Digital Invoice Maker'
+      'Lead CRM, Quotation & Digital Invoice Maker'
     ]
   },
-  halfYearly: {
-    id: 'halfYearly',
+  above100_halfYearly: {
+    id: 'above100_halfYearly',
+    segment: 'above100',
     duration: 'halfYearly',
     name: 'Half-Yearly Plan',
     periodLabel: '6 Months',
-    monthlyMrp: 8999,
-    monthlyRate: 4000,
-    baseTotalPrice: 20339,
-    gstAmount: 3661,        // 20339 + 3661 = 24000
-    totalWithGst: 24000,
-    savingsPercent: 55,
+    paxLabel: 'Above 100 PAX',
+    venueTypesLabel: 'Resorts, Hotels, Banquets & Lawns',
+    weddingLeadsIncluded: true,
+    monthlyRate: 7999,
+    baseTotalPrice: 40673,
+    gstAmount: 7321,         // 40673 + 7321 = 47994
+    totalWithGst: 47994,
     features: [
-      'Unlimited Customer Inquiries',
-      'Instant Email Lead Alerts',
+      'For Venues Above 100 PAX Capacity',
+      'All Event Categories Incl. Wedding Leads',
       'Priority Lead Dispatch Algorithm',
       'High Category & City Search Placement',
-      'Lead CRM & Status Pipeline',
-      'Official Verified Partner Badge'
+      'Official Verified Partner Badge',
+      'Lead CRM, Quotation & PDF Invoice Maker'
     ]
   },
-  annually: {
-    id: 'annually',
+  above100_annually: {
+    id: 'above100_annually',
+    segment: 'above100',
     duration: 'annually',
-    name: 'Annual Plan',
+    name: 'Yearly Plan',
     periodLabel: '12 Months',
-    monthlyMrp: 8999,
-    monthlyRate: 3500,
-    baseTotalPrice: 35593,
-    gstAmount: 6407,        // 35593 + 6407 = 42000
-    totalWithGst: 42000,
-    savingsPercent: 61,
+    paxLabel: 'Above 100 PAX',
+    venueTypesLabel: 'Resorts, Hotels, Banquets & Lawns',
+    weddingLeadsIncluded: true,
+    monthlyRate: 7999,
+    baseTotalPrice: 81346,
+    gstAmount: 14642,        // 81346 + 14642 = 95988
+    totalWithGst: 95988,
     features: [
-      'Everything in Half-Yearly Plan',
-      'Guaranteed Lowest Rate (₹3,500/mo)',
+      'For Venues Above 100 PAX Capacity',
+      'All Event Categories Incl. Wedding Leads',
       'Top-Tier Search Ranking & Featured Spotlight',
       'Dedicated Partner Growth Manager',
       'Citywide Venue & Social Media Promotion',
       '24/7 Priority VIP Phone & Email Support'
     ]
+  },
+  below100_quarterly: {
+    id: 'below100_quarterly',
+    segment: 'below100',
+    duration: 'quarterly',
+    name: 'Quarterly Plan',
+    periodLabel: '3 Months',
+    paxLabel: 'Below 100 PAX',
+    venueTypesLabel: 'Cafes, Restaurants & Lounges',
+    weddingLeadsIncluded: false,
+    monthlyRate: 4999,
+    baseTotalPrice: 12709,
+    gstAmount: 2288,         // 12709 + 2288 = 14997
+    totalWithGst: 14997,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Birthdays, Corporate, Kitty & Social Parties',
+      'Excludes Wedding Category Leads',
+      'Direct WhatsApp & Phone Connect',
+      'Lead CRM, Quotation & Digital Invoice Maker',
+      'Priority Email & Chat Support'
+    ]
+  },
+  below100_halfYearly: {
+    id: 'below100_halfYearly',
+    segment: 'below100',
+    duration: 'halfYearly',
+    name: 'Half-Yearly Plan',
+    periodLabel: '6 Months',
+    paxLabel: 'Below 100 PAX',
+    venueTypesLabel: 'Cafes, Restaurants & Lounges',
+    weddingLeadsIncluded: false,
+    monthlyRate: 4999,
+    baseTotalPrice: 25419,
+    gstAmount: 4575,         // 25419 + 4575 = 29994
+    totalWithGst: 29994,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Birthdays, Corporate, Kitty & Social Parties',
+      'Excludes Wedding Category Leads',
+      'High Category & City Search Placement',
+      'Official Verified Partner Badge',
+      'Lead CRM, Quotation & PDF Invoice Maker'
+    ]
+  },
+  below100_annually: {
+    id: 'below100_annually',
+    segment: 'below100',
+    duration: 'annually',
+    name: 'Yearly Plan',
+    periodLabel: '12 Months',
+    paxLabel: 'Below 100 PAX',
+    venueTypesLabel: 'Cafes, Restaurants & Lounges',
+    weddingLeadsIncluded: false,
+    monthlyRate: 4999,
+    baseTotalPrice: 50837,
+    gstAmount: 9151,         // 50837 + 9151 = 59988
+    totalWithGst: 59988,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Birthdays, Corporate, Kitty & Social Parties',
+      'Excludes Wedding Category Leads',
+      'Top-Tier Search Ranking for <100 PAX',
+      'Dedicated Partner Growth Manager',
+      '24/7 Priority VIP Phone & Email Support'
+    ]
   }
 };
+
+function resolvePlanKey(param: string | null): string {
+  if (!param) return 'above100_halfYearly';
+  if (CHECKOUT_PLANS[param]) return param;
+  if (param === 'quarterly') return 'above100_quarterly';
+  if (param === 'halfYearly') return 'above100_halfYearly';
+  if (param === 'annually' || param === 'yearly') return 'above100_annually';
+  return 'above100_halfYearly';
+}
 
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const selectedDurationParam = searchParams.get('plan') || 'annually';
-
-  const [selectedPlan, setSelectedPlan] = useState<PlanOption>(
-    CHECKOUT_PLANS[selectedDurationParam] || CHECKOUT_PLANS.annually
+  const resolvedInitialKey = resolvePlanKey(
+    searchParams.get('plan') ||
+      (searchParams.get('planId') && searchParams.get('billingDuration')
+        ? `${searchParams.get('planId')}_${searchParams.get('billingDuration')}`
+        : searchParams.get('planId'))
   );
 
-  // Auto-debit preference (enabled by default for monthly plan)
-  const [isAutoDebit, setIsAutoDebit] = useState(selectedDurationParam === 'monthly');
+  const [selectedPlan, setSelectedPlan] = useState<PlanOption>(
+    CHECKOUT_PLANS[resolvedInitialKey]
+  );
 
-  // Coupon code state
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountType: 'percentage' | 'fixed';
-    discountValue: number;
-    amountSaved: number;
+  const urlDiscountRaw = Number(searchParams.get('discount') || 0);
+  const urlDiscountType = searchParams.get('discountType') || 'percent';
+  const urlGst = searchParams.get('gst') || '';
+  const urlVenueId = searchParams.get('venueId') || '';
+
+  const [user, setUser] = useState<{ $id: string; name?: string; email?: string; phone?: string } | null>(null);
+  const [venue, setVenue] = useState<{
+    $id: string;
+    venueName?: string;
+    name?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    contactNumber?: string;
+    phone?: string;
+    gstNumber?: string;
   } | null>(null);
-  const [couponError, setCouponError] = useState('');
-  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
-
-  const [user, setUser] = useState<any>(null);
-  const [venue, setVenue] = useState<any>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Calculate dynamic totals considering coupon discount
+  // Calculate dynamic totals considering quotation discount
   const basePrice = selectedPlan.baseTotalPrice;
-  let discountAmount = 0;
-  if (appliedCoupon) {
-    if (appliedCoupon.discountType === 'percentage') {
-      discountAmount = Math.round((basePrice * appliedCoupon.discountValue) / 100);
-    } else {
-      discountAmount = Math.min(basePrice, Math.round(appliedCoupon.discountValue));
-    }
-  }
+  const quoteFlatDiscount =
+    urlDiscountRaw > 0
+      ? urlDiscountType === 'value'
+        ? Math.min(selectedPlan.totalWithGst, Math.round(urlDiscountRaw))
+        : Math.round((selectedPlan.totalWithGst * urlDiscountRaw) / 100)
+      : 0;
 
-  const discountedBasePrice = Math.max(0, basePrice - discountAmount);
-  const calculatedGst = Math.round(discountedBasePrice * 0.18);
-  const finalTotalWithGst = discountedBasePrice + calculatedGst;
+  const calculatedGst = selectedPlan.gstAmount;
+  const finalTotalWithGst = Math.max(0, selectedPlan.totalWithGst - quoteFlatDiscount);
 
   // Billing form state
   const [billing, setBilling] = useState({
@@ -220,8 +282,24 @@ function CheckoutContent() {
               state: prev.state || v.state || '',
               pincode: prev.pincode || v.pincode || '',
               phone: prev.phone || v.contactNumber || v.phone || currentUser.phone || '',
-              gstNumber: prev.gstNumber || v.gstNumber || ''
+              gstNumber: prev.gstNumber || urlGst || v.gstNumber || ''
             }));
+          } else if (urlVenueId && urlVenueId !== 'MANUAL' && urlVenueId !== 'QUICK-QUOTE') {
+            try {
+              const vDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, urlVenueId);
+              if (vDoc) {
+                setVenue(vDoc);
+                setBilling(prev => ({
+                  ...prev,
+                  businessName: prev.businessName || vDoc.venueName || vDoc.name || '',
+                  city: prev.city || vDoc.city || '',
+                  state: prev.state || vDoc.state || '',
+                  pincode: prev.pincode || vDoc.pincode || '',
+                  phone: prev.phone || vDoc.contactNumber || vDoc.phone || currentUser.phone || '',
+                  gstNumber: prev.gstNumber || urlGst || vDoc.gstNumber || ''
+                }));
+              }
+            } catch {}
           }
         } catch (e) {
           console.warn('Could not fetch existing venue profile:', e);
@@ -234,75 +312,24 @@ function CheckoutContent() {
     };
 
     checkAuthAndVenue();
-  }, [router, searchParams]);
+  }, [router, searchParams, urlGst, urlVenueId]);
 
   // Update selected plan if URL param changes
   useEffect(() => {
-    const p = searchParams.get('plan');
-    if (p && CHECKOUT_PLANS[p]) {
-      setSelectedPlan(CHECKOUT_PLANS[p]);
-      if (p === 'monthly') {
-        setIsAutoDebit(true);
-      }
+    const key = resolvePlanKey(
+      searchParams.get('plan') ||
+        (searchParams.get('planId') && searchParams.get('billingDuration')
+          ? `${searchParams.get('planId')}_${searchParams.get('billingDuration')}`
+          : searchParams.get('planId'))
+    );
+    if (CHECKOUT_PLANS[key]) {
+      setSelectedPlan(CHECKOUT_PLANS[key]);
     }
   }, [searchParams]);
 
   const handleInputChange = (field: string, value: string) => {
     setBilling(prev => ({ ...prev, [field]: value }));
     setErrorMessage('');
-  };
-
-  // Validate and apply coupon code
-  const handleApplyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCouponError('');
-    if (!couponInput.trim()) {
-      setCouponError('Please enter a coupon code.');
-      return;
-    }
-
-    setIsApplyingCoupon(true);
-    try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
-      const serverUrl = base.endsWith('/api') ? base : `${base}/api`;
-
-      const res = await fetch(`${serverUrl}/coupons/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: couponInput.trim().toUpperCase() })
-      });
-
-      const data = await res.json();
-      if (data.status === 'success' && data.data) {
-        const c = data.data;
-        let saved = 0;
-        if (c.discountType === 'percentage') {
-          saved = Math.round((basePrice * c.discountValue) / 100);
-        } else {
-          saved = Math.min(basePrice, Math.round(c.discountValue));
-        }
-
-        setAppliedCoupon({
-          code: c.code,
-          discountType: c.discountType,
-          discountValue: c.discountValue,
-          amountSaved: saved
-        });
-        setCouponError('');
-      } else {
-        setCouponError(data.message || 'Invalid or expired coupon code.');
-      }
-    } catch (err: any) {
-      setCouponError('Could not validate coupon. Please try again.');
-    } finally {
-      setIsApplyingCoupon(false);
-    }
-  };
-
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponInput('');
-    setCouponError('');
   };
 
   const handleProceedPayment = async (e: React.FormEvent) => {
@@ -326,41 +353,31 @@ function CheckoutContent() {
     setIsProcessing(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
       const serverUrl = base.endsWith('/api') ? base : `${base}/api`;
 
       const totalPaise = Math.round(finalTotalWithGst * 100);
-      const isRecurring = selectedPlan.duration === 'monthly' && isAutoDebit;
 
-      let orderOrSub: any = null;
+      // Create standard Razorpay Order
+      const orderRes = await fetch(`${serverUrl}/payments/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: totalPaise,
+          venueId: venue?.$id || null,
+          receipt: `rcpt_${Date.now()}`
+        })
+      });
+      const orderOrSub = (await orderRes.json()) as {
+        error?: boolean;
+        message?: string;
+        id?: string;
+        key_id?: string;
+        amount?: number;
+        currency?: string;
+      };
 
-      if (isRecurring) {
-        // Create Razorpay Subscription for Auto-Debit
-        const subRes = await fetch(`${serverUrl}/payments/create-subscription`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: totalPaise,
-            planName: `Partner Pro ${selectedPlan.name}`,
-            totalCycles: 12
-          })
-        });
-        orderOrSub = await subRes.json();
-      } else {
-        // Create standard Razorpay Order
-        const orderRes = await fetch(`${serverUrl}/payments/create-order`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: totalPaise,
-            venueId: venue?.$id || null,
-            receipt: `rcpt_${Date.now()}`
-          })
-        });
-        orderOrSub = await orderRes.json();
-      }
-
-      if (orderOrSub.error || (!orderOrSub.id && !orderOrSub.subscription_id)) {
+      if (orderOrSub.error || !orderOrSub.id) {
         setErrorMessage(orderOrSub.message || 'Failed to initialize payment with Razorpay.');
         setIsProcessing(false);
         return;
@@ -369,13 +386,19 @@ function CheckoutContent() {
       // Clean contact phone for Razorpay (must be 10 digits or empty/undefined)
       const cleanPhone = billing.phone.replace(/\D/g, '').slice(-10);
 
+      const fullPlanName =
+        selectedPlan.segment === 'below100'
+          ? `Cafe & Restaurant Below 100 PAX (${selectedPlan.name})`
+          : `Partner Pro Above 100 PAX (${selectedPlan.name})`;
+
       // 2. Open Razorpay Checkout modal
-      const options: any = {
+      const options: Record<string, unknown> = {
         key: orderOrSub.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_live_Tref0fxZCuBhCF',
         name: 'PartyDial',
-        description: isRecurring
-          ? `Partner Pro Monthly (Auto-Debit ₹${finalTotalWithGst.toLocaleString()}/mo)`
-          : `Partner Pro ${selectedPlan.name}`,
+        description: fullPlanName,
+        order_id: orderOrSub.id,
+        amount: Number(orderOrSub.amount),
+        currency: orderOrSub.currency || 'INR',
         handler: async (response: {
           razorpay_payment_id: string;
           razorpay_order_id?: string;
@@ -392,15 +415,15 @@ function CheckoutContent() {
                 venueId: venue?.$id || null,
                 venueName: billing.businessName || billing.contactName || 'Partner Venue',
                 ownerEmail: billing.email,
-                planId: `pro_${selectedPlan.duration}`,
-                planName: `Partner Pro (${selectedPlan.name})`,
+                planId: `pro_${selectedPlan.id}`,
+                planName: fullPlanName,
                 billingDuration: selectedPlan.duration,
                 amount: finalTotalWithGst,
-                basePrice: discountedBasePrice,
+                basePrice,
                 gstAmount: calculatedGst,
                 addons: [],
-                discount: discountAmount,
-                couponUsed: appliedCoupon?.code || '',
+                discount: quoteFlatDiscount,
+                couponUsed: '',
                 billingDetails: {
                   name: billing.contactName,
                   businessName: billing.businessName,
@@ -443,15 +466,14 @@ function CheckoutContent() {
         }
       };
 
-      if (isRecurring && orderOrSub.subscription_id) {
-        options.subscription_id = orderOrSub.subscription_id;
-      } else {
-        options.order_id = orderOrSub.id;
-        options.amount = Number(orderOrSub.amount);
-        options.currency = orderOrSub.currency || 'INR';
-      }
-
-      const RazorpayConstructor = (window as unknown as { Razorpay: any }).Razorpay;
+      const RazorpayConstructor = (
+        window as unknown as {
+          Razorpay?: new (opts: Record<string, unknown>) => {
+            on: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
+            open: () => void;
+          };
+        }
+      ).Razorpay;
       if (!RazorpayConstructor) {
         setErrorMessage('Razorpay SDK failed to load. Please refresh the page and try again.');
         setIsProcessing(false);
@@ -459,7 +481,7 @@ function CheckoutContent() {
       }
 
       const rzp = new RazorpayConstructor(options);
-      rzp.on('payment.failed', function (resp: any) {
+      rzp.on('payment.failed', function (resp: { error?: { description?: string } }) {
         setErrorMessage(resp?.error?.description || 'Payment was cancelled or failed. Please try again.');
         setIsProcessing(false);
       });
@@ -513,7 +535,7 @@ function CheckoutContent() {
                 Complete Your Subscription
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-normal font-pd mt-1">
-                Enter your business and billing information. Your invoice will be generated with these details.
+                Enter your business and billing details to activate your subscription. Tax invoices are shared manually upon request.
               </p>
             </div>
 
@@ -670,19 +692,14 @@ function CheckoutContent() {
                     <>
                       <Lock size={16} />
                       <span className="truncate">
-                        {selectedPlan.duration === 'monthly' && isAutoDebit 
-                          ? `Start Auto-Debit • ₹${finalTotalWithGst.toLocaleString()}/mo`
-                          : `Pay ₹${finalTotalWithGst.toLocaleString()} with Razorpay`
-                        }
+                        {`Pay ₹${finalTotalWithGst.toLocaleString()} with Razorpay`}
                       </span>
                       <ArrowRight size={16} className="shrink-0" />
                     </>
                   )}
                 </button>
                 <p className="text-center text-[11px] text-slate-400 mt-3 font-medium">
-                  {selectedPlan.duration === 'monthly' && isAutoDebit
-                    ? 'Recurring monthly renewal via UPI AutoPay or Cards. Powered by Razorpay.'
-                    : 'Supports UPI, Credit/Debit Cards, NetBanking, and Wallets via Razorpay.'}
+                  Supports UPI, Credit/Debit Cards, NetBanking, and Wallets via Razorpay.
                 </p>
               </div>
             </form>
@@ -695,30 +712,64 @@ function CheckoutContent() {
                 <h3 className="text-base font-extrabold text-slate-900">
                   Order Summary
                 </h3>
-                <span className="text-xs font-bold text-pink-600 bg-pink-50 px-2.5 py-0.5 rounded-full border border-pink-100">
-                  Save {selectedPlan.savingsPercent}%
+                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                  selectedPlan.segment === 'above100'
+                    ? 'text-pink-600 bg-pink-50 border-pink-100'
+                    : 'text-blue-600 bg-blue-50 border-blue-100'
+                }`}>
+                  {selectedPlan.paxLabel}
                 </span>
               </div>
 
-              {/* Plan Switcher */}
-              <div className="my-5">
+              {/* Venue Category Switcher */}
+              <div className="mt-5 mb-4">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Select Subscription Duration:
+                  Venue Category:
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['monthly', 'quarterly', 'halfYearly', 'annually'] as const).map(key => {
-                    const p = CHECKOUT_PLANS[key];
-                    const isSelected = selectedPlan.duration === key;
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    { seg: 'above100' as const, title: 'Above 100 PAX', sub: 'Resorts & Hotels • ₹7,999/mo' },
+                    { seg: 'below100' as const, title: 'Below 100 PAX', sub: 'Cafes & Restaurants • ₹4,999/mo' }
+                  ]).map(item => {
+                    const isSelected = selectedPlan.segment === item.seg;
                     return (
                       <button
-                        key={key}
+                        key={item.seg}
                         type="button"
                         onClick={() => {
-                          setSelectedPlan(p);
-                          if (key === 'monthly') {
-                            setIsAutoDebit(true);
+                          const nextKey = `${item.seg}_${selectedPlan.duration}`;
+                          if (CHECKOUT_PLANS[nextKey]) {
+                            setSelectedPlan(CHECKOUT_PLANS[nextKey]);
                           }
                         }}
+                        className={`p-2.5 rounded-xl text-left border transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-pink-50/80 border-pink-500 text-pink-900 font-bold shadow-xs'
+                            : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100 font-semibold'
+                        }`}
+                      >
+                        <div className="text-xs">{item.title}</div>
+                        <div className="text-[10px] text-slate-500 font-medium mt-0.5">{item.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Plan Duration Switcher */}
+              <div className="mb-5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Select Billing Cycle:
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['quarterly', 'halfYearly', 'annually'] as const).map(dur => {
+                    const p = CHECKOUT_PLANS[`${selectedPlan.segment}_${dur}`];
+                    const isSelected = selectedPlan.duration === dur;
+                    return (
+                      <button
+                        key={dur}
+                        type="button"
+                        onClick={() => setSelectedPlan(p)}
                         className={`p-2.5 rounded-xl text-center border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-pink-50/80 border-pink-500 text-pink-900 font-extrabold shadow-xs'
@@ -726,7 +777,7 @@ function CheckoutContent() {
                         }`}
                       >
                         <div className="text-xs">{p.periodLabel}</div>
-                        <div className="text-[11px] text-slate-500 font-bold mt-0.5">₹{p.monthlyRate.toLocaleString()}/mo</div>
+                        <div className="text-[11px] text-slate-500 font-bold mt-0.5">₹{p.totalWithGst.toLocaleString()}</div>
                       </button>
                     );
                   })}
@@ -736,138 +787,21 @@ function CheckoutContent() {
               {/* Plan Details Box */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 mb-5">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-bold text-slate-900">{selectedPlan.name}</span>
-                  <span className="text-xs font-semibold text-slate-400 line-through">
-                    ₹{selectedPlan.monthlyMrp.toLocaleString()}/mo
+                  <span className="text-sm font-bold text-slate-900">
+                    {selectedPlan.paxLabel} • {selectedPlan.name}
+                  </span>
+                  <span className="text-xs font-bold text-emerald-700">
+                    ₹{selectedPlan.monthlyRate.toLocaleString()}/mo
                   </span>
                 </div>
                 <div className="text-xs text-slate-500 font-medium">
-                  Billed rate: ₹{selectedPlan.monthlyRate.toLocaleString()}/month
+                  {selectedPlan.venueTypesLabel}
                 </div>
-              </div>
-
-              {/* Auto-Debit Option for Monthly Plan */}
-              {selectedPlan.duration === 'monthly' && (
-                <div 
-                  onClick={() => setIsAutoDebit(!isAutoDebit)}
-                  className={`mb-5 p-3.5 rounded-2xl border transition-all cursor-pointer select-none ${
-                    isAutoDebit 
-                      ? 'bg-gradient-to-r from-pink-50/90 to-purple-50/90 border-pink-300 shadow-xs' 
-                      : 'bg-slate-50 border-slate-200 hover:border-slate-300 opacity-90'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <div className={`p-1.5 rounded-lg text-white shrink-0 mt-0.5 transition-colors ${
-                        isAutoDebit ? 'bg-pink-500' : 'bg-slate-400'
-                      }`}>
-                        <RefreshCw size={13} className={isAutoDebit ? 'animate-spin-slow' : ''} />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                          <span>Auto-Debit Monthly Subscription</span>
-                          <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full text-white tracking-wider transition-colors ${
-                            isAutoDebit ? 'bg-pink-500' : 'bg-slate-400'
-                          }`}>
-                            {isAutoDebit ? 'Active' : 'Disabled'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                          {isAutoDebit 
-                            ? 'Hassle-free automatic monthly renewal via UPI Autopay / Card. Cancel anytime with 1-click in dashboard.'
-                            : 'Single-month billing only. You will need to renew manually each month to keep venue visible.'}
-                        </p>
-                      </div>
-                    </div>
-                    {/* Switch Button */}
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={isAutoDebit}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsAutoDebit(!isAutoDebit);
-                      }}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none mt-0.5 ${
-                        isAutoDebit ? 'bg-pink-600' : 'bg-slate-300'
-                      }`}
-                    >
-                      <span className="sr-only">Toggle Auto-Debit</span>
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                          isAutoDebit ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                {!selectedPlan.weddingLeadsIncluded && (
+                  <div className="mt-2.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-center gap-1.5">
+                    <AlertCircle size={13} className="shrink-0 text-amber-600" />
+                    <span>Excludes wedding category leads</span>
                   </div>
-                </div>
-              )}
-
-              {/* Coupon Code Input Section */}
-              <div className="mb-5 pb-5 border-b border-slate-100">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                    <Tag size={13} className="text-pink-600" />
-                    <span>Have a Coupon Code?</span>
-                  </span>
-                </div>
-
-                {appliedCoupon ? (
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                      <div>
-                        <span className="text-xs font-extrabold text-emerald-800 tracking-wider font-mono">
-                          {appliedCoupon.code}
-                        </span>
-                        <span className="text-[11px] text-emerald-600 font-medium ml-2">
-                          (-₹{discountAmount.toLocaleString()} saved!)
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRemoveCoupon}
-                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                      title="Remove coupon"
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type="text"
-                        value={couponInput}
-                        onChange={e => {
-                          setCouponInput(e.target.value.toUpperCase());
-                          setCouponError('');
-                        }}
-                        placeholder="ENTER COUPON CODE"
-                        className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs font-bold uppercase tracking-wider text-slate-900 focus:bg-white focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20 transition-all outline-none placeholder:text-slate-400 placeholder:normal-case font-mono"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isApplyingCoupon || !couponInput.trim()}
-                      className="h-10 px-4 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-900 text-white hover:bg-slate-800 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                    >
-                      {isApplyingCoupon ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        'Apply'
-                      )}
-                    </button>
-                  </form>
-                )}
-
-                {couponError && (
-                  <p className="text-[11px] font-semibold text-rose-500 mt-1.5 flex items-center gap-1">
-                    <AlertCircle size={12} className="shrink-0" />
-                    <span>{couponError}</span>
-                  </p>
                 )}
               </div>
 
@@ -878,10 +812,10 @@ function CheckoutContent() {
                   <span className="font-bold text-slate-900">₹{selectedPlan.baseTotalPrice.toLocaleString()}</span>
                 </div>
 
-                {appliedCoupon && (
+                {quoteFlatDiscount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-semibold">
-                    <span>Coupon Discount ({appliedCoupon.code})</span>
-                    <span>-₹{discountAmount.toLocaleString()}</span>
+                    <span>Quotation Discount</span>
+                    <span>-₹{quoteFlatDiscount.toLocaleString()}</span>
                   </div>
                 )}
 
@@ -895,13 +829,10 @@ function CheckoutContent() {
               <div className="pt-4 flex items-baseline justify-between mb-6">
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    {selectedPlan.duration === 'monthly' && isAutoDebit ? 'Recurring Monthly Total' : 'Total Payable'}
+                    Total Payable
                   </div>
                   <div className="text-[10px] text-slate-400 font-medium">
-                    {selectedPlan.duration === 'monthly' && isAutoDebit 
-                      ? 'Auto-renews monthly • Cancel anytime'
-                      : 'One-time payment • Incl. 18% GST'
-                    }
+                    One-time payment • Incl. 18% GST
                   </div>
                 </div>
                 <div className="text-2xl font-black text-slate-950 tracking-tight">
@@ -934,7 +865,7 @@ function CheckoutContent() {
           <div className="max-w-md mx-auto flex items-center gap-3">
             <div className="flex-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {selectedPlan.duration === 'monthly' && isAutoDebit ? 'Auto-Debit/Mo' : 'Total Payable'}
+                Total Payable
               </div>
               <div className="text-lg font-black text-slate-950 leading-tight">
                 ₹{finalTotalWithGst.toLocaleString()}
@@ -956,10 +887,7 @@ function CheckoutContent() {
                 <>
                   <Lock size={14} />
                   <span className="truncate">
-                    {selectedPlan.duration === 'monthly' && isAutoDebit 
-                      ? 'Start Auto-Debit' 
-                      : 'Pay with Razorpay'
-                    }
+                    Pay with Razorpay
                   </span>
                   <ArrowRight size={14} className="shrink-0" />
                 </>

@@ -1,56 +1,30 @@
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
-const { databases, DATABASE_ID, VENUES_COLLECTION_ID, storage, STORAGE_BUCKET_ID } = require('../config/appwrite');
-const { ID, Query, InputFile } = require('node-appwrite');
+const { databases, DATABASE_ID, VENUES_COLLECTION_ID } = require('../config/appwrite');
+const { ID, Query } = require('node-appwrite');
 const { sendPaymentConfirmationEmail } = require('../utils/emailService');
-const { generateInvoicePDF } = require('../utils/invoiceGenerator');
 
 
 const PAYMENTS_COLLECTION_ID = process.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
 
-async function getNextInvoiceNumber() {
-    try {
-        const year = new Date().getFullYear();
-        const prefix = `PD-${year}-`;
-        
-        const result = await databases.listDocuments(
-            DATABASE_ID,
-            PAYMENTS_COLLECTION_ID,
-            [
-                Query.orderDesc('$createdAt'),
-                Query.limit(50)
-            ]
-        );
-        
-        let highestSeq = 0;
-        for (const doc of result.documents) {
-            if (doc.invoiceNumber && doc.invoiceNumber.startsWith(prefix)) {
-                const parts = doc.invoiceNumber.split('-');
-                if (parts.length === 3) {
-                    const seq = parseInt(parts[2], 10);
-                    if (!isNaN(seq) && seq > highestSeq) {
-                        highestSeq = seq;
-                    }
-                }
-            }
-        }
-        
-        return `${prefix}${String(highestSeq + 1).padStart(3, '0')}`;
-    } catch (e) {
-        console.error("Error generating invoice sequence:", e);
-        return `PD-${new Date().getFullYear()}-${Date.now().toString().slice(-3)}`;
-    }
-}
-
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+const razorpay =
+  process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
+    ? new Razorpay({
+        key_id: process.env.RAZORPAY_KEY_ID,
+        key_secret: process.env.RAZORPAY_KEY_SECRET,
+      })
+    : null;
 
 exports.createOrder = async (req, res) => {
   try {
+    if (!razorpay) {
+      return res.status(500).json({ status: 'error', message: 'Razorpay credentials are not configured on the server.' });
+    }
     const { amount, currency = 'INR', receipt, venueId } = req.body;
-    const amountVal = parseInt(String(amount));
+    const amountVal = parseInt(String(amount), 10);
+    if (!Number.isFinite(amountVal) || amountVal < 100) {
+      return res.status(400).json({ status: 'error', message: 'Valid payment amount (in paise, >= 100) is required.' });
+    }
 
     // Dynamic Plan Check (optional enhancement)
     let isPromotional = amountVal === 1100;
@@ -110,34 +84,23 @@ exports.createOrder = async (req, res) => {
 };
 
 // ── CREATE RECURRING SUBSCRIPTION (AUTO-DEBIT) ──
-let cachedMonthlyPlanId = null;
+const cachedPlanIds = new Map();
 
 exports.createSubscription = async (req, res) => {
   try {
+    if (!razorpay) {
+      return res.status(500).json({ status: 'error', message: 'Razorpay credentials are not configured on the server.' });
+    }
     const { amount, planName = 'Partner Pro Monthly Plan', totalCycles = 12 } = req.body;
-    const amountVal = parseInt(String(amount)); // amount in paise, e.g. 707900
-
-    // Ensure or create Razorpay Plan for monthly recurring
-    if (!cachedMonthlyPlanId) {
-      try {
-        const plan = await razorpay.plans.create({
-          period: 'monthly',
-          interval: 1,
-          item: {
-            name: `PartyDial ${planName}`,
-            amount: amountVal,
-            currency: 'INR',
-            description: 'Monthly recurring auto-debit subscription for PartyDial venue listing'
-          }
-        });
-        cachedMonthlyPlanId = plan.id;
-      } catch (planErr) {
-        console.warn('Plan creation note:', planErr.message);
-      }
+    const amountVal = parseInt(String(amount), 10); // amount in paise, e.g. 707900
+    if (!Number.isFinite(amountVal) || amountVal < 100) {
+      return res.status(400).json({ status: 'error', message: 'Valid subscription amount in paise is required.' });
     }
 
-    if (!cachedMonthlyPlanId) {
-      // Fallback: create fresh plan
+    const cacheKey = `${amountVal}_${planName}`;
+    let planIdForAmount = cachedPlanIds.get(cacheKey) || null;
+
+    if (!planIdForAmount) {
       const plan = await razorpay.plans.create({
         period: 'monthly',
         interval: 1,
@@ -145,16 +108,17 @@ exports.createSubscription = async (req, res) => {
           name: `PartyDial ${planName}`,
           amount: amountVal,
           currency: 'INR',
-          description: 'Monthly recurring auto-debit subscription'
+          description: 'Monthly recurring auto-debit subscription for PartyDial venue listing'
         }
       });
-      cachedMonthlyPlanId = plan.id;
+      planIdForAmount = plan.id;
+      cachedPlanIds.set(cacheKey, planIdForAmount);
     }
 
     // Create Subscription
     const subscription = await razorpay.subscriptions.create({
-      plan_id: cachedMonthlyPlanId,
-      total_count: parseInt(String(totalCycles)) || 12,
+      plan_id: planIdForAmount,
+      total_count: parseInt(String(totalCycles), 10) || 12,
       quantity: 1,
       customer_notify: 1
     });
@@ -163,7 +127,7 @@ exports.createSubscription = async (req, res) => {
       status: 'success',
       isSubscription: true,
       subscription_id: subscription.id,
-      plan_id: cachedMonthlyPlanId,
+      plan_id: planIdForAmount,
       amount: amountVal,
       currency: 'INR',
       short_url: subscription.short_url,
@@ -215,84 +179,68 @@ exports.verifyPayment = async (req, res) => {
       return res.status(400).json({ status: 'error', message: "Invalid signature sent!" });
     }
 
-    // Fetch payment details from Razorpay for complete info
-    let paymentDetails = {};
+    // Prevent payment replay
+    if (razorpay_payment_id) {
+      try {
+        const existingPayments = await databases.listDocuments(
+          DATABASE_ID,
+          PAYMENTS_COLLECTION_ID,
+          [Query.equal('razorpayPaymentId', razorpay_payment_id), Query.limit(1)]
+        );
+        if (existingPayments.total > 0) {
+          return res.status(409).json({ status: 'error', message: 'This payment has already been verified.' });
+        }
+      } catch (dupErr) {
+        console.warn('Replay check note:', dupErr.message);
+      }
+    }
+
+    // Fetch and verify payment details directly from Razorpay
+    if (!razorpay) {
+      return res.status(500).json({ status: 'error', message: 'Razorpay credentials are not configured on the server.' });
+    }
+    let paymentDetails = null;
     try {
       paymentDetails = await razorpay.payments.fetch(razorpay_payment_id);
     } catch (e) {
-      console.warn('Could not fetch Razorpay payment details:', e.message);
+      return res.status(400).json({ status: 'error', message: 'Could not verify payment with Razorpay.' });
+    }
+    const rzpStatus = String(paymentDetails?.status || '').toLowerCase();
+    if (!['captured', 'authorized'].includes(rzpStatus)) {
+      return res.status(400).json({ status: 'error', message: `Payment not completed (status: ${rzpStatus || 'unknown'}).` });
+    }
+    if (razorpay_order_id && paymentDetails.order_id && paymentDetails.order_id !== razorpay_order_id) {
+      return res.status(400).json({ status: 'error', message: 'Payment order ID mismatch.' });
     }
 
-    // ── BILLING & INVOICE GENERATION ──
+    // ── BILLING DETAILS & DATES ──
     const billingDetails = req.body.billingDetails;
+    let parsedBill = {};
+    try {
+      parsedBill = typeof billingDetails === 'string' ? JSON.parse(billingDetails) : (billingDetails || {});
+    } catch (e) { parsedBill = {}; }
+
     const couponUsed = req.body.couponUsed;
-    let invoiceNumber = await getNextInvoiceNumber();
     
-    // Normalize Amount to INR
-    let totalInr = Number(amount || 0);
-    if (totalInr > 50000 && totalInr % 100 === 0) {
-      totalInr = totalInr / 100;
-    }
-    const basePrice = totalInr / 1.18; // Reverse calculate 18% GST
-    const gstAmount = totalInr - basePrice;
+    // Authoritative INR amount from Razorpay (paise -> INR), fallback to req.body.amount in INR if missing
+    const totalInr = paymentDetails?.amount
+      ? Number(paymentDetails.amount) / 100
+      : Number(amount || 0);
 
     // Dates & Duration
     const startDate = new Date();
-    const durationMonths = billingDuration === 'monthly' ? 1 : (billingDuration === 'halfYearly' || billingDuration === 'halfyear') ? 6 : 12;
+    const durationMonths =
+      billingDuration === 'monthly'
+        ? 1
+        : billingDuration === 'quarterly'
+        ? 3
+        : billingDuration === 'halfYearly' || billingDuration === 'halfyear'
+        ? 6
+        : 12;
     const expiryDate = new Date(startDate);
     expiryDate.setMonth(expiryDate.getMonth() + durationMonths);
 
-    const durationMap = { monthly: '1 Month', halfYearly: '6 Months', halfyear: '6 Months', annually: '12 Months', yearly: '12 Months' };
-    const billingDurationLabel = billingDuration === 'monthly' ? 'Monthly' : (billingDuration === 'halfYearly' || billingDuration === 'halfyear') ? 'Half-Yearly' : 'Annually';
-    const planDurationStr = `${billingDurationLabel} (${durationMap[billingDuration] || '12 Months'})`;
-
-    // ── PDF INVOICE GENERATION & STORAGE ──
-    let pdfBuffer = null;
-    let invoiceFileId = null;
-    try {
-      let bill = {};
-      try {
-        bill = typeof billingDetails === 'string' ? JSON.parse(billingDetails) : (billingDetails || {});
-      } catch (e) { bill = {}; }
-
-      const invoiceData = {
-        invoiceNumber,
-        invoiceDate: startDate.toLocaleDateString('en-IN'),
-        venueName: venueName || bill.businessName || bill.name || 'Valued Partner',
-        ownerName: bill.ownerName || bill.name || '',
-        billingAddress: bill.address || bill.fullAddress || (bill.city ? `${bill.city}, ${bill.state || ''}` : ''),
-        email: ownerEmail || bill.email || '',
-        mobile: bill.mobile || bill.phone || '',
-        gstNumber: bill.gstNumber || '',
-        planName: planName || 'Standard Subscription',
-        planDuration: planDurationStr,
-        startDate: startDate.toLocaleDateString('en-IN'),
-        expiryDate: expiryDate.toLocaleDateString('en-IN'),
-        planPrice: basePrice.toFixed(2),
-        gstAmount: gstAmount.toFixed(2),
-        totalAmount: totalInr.toFixed(2),
-        paymentMethod: paymentDetails.method || 'Razorpay',
-        transactionId: razorpay_payment_id,
-        paymentDate: startDate.toLocaleDateString('en-IN')
-      };
-
-      pdfBuffer = await generateInvoicePDF(invoiceData);
-
-      // Upload to Appwrite Storage
-      if (pdfBuffer && STORAGE_BUCKET_ID) {
-        const file = await storage.createFile(
-          STORAGE_BUCKET_ID,
-          ID.unique(),
-          InputFile.fromBuffer(pdfBuffer, `Invoice_${invoiceNumber}.pdf`)
-        );
-        invoiceFileId = file.$id;
-        console.log(`Invoice PDF uploaded to Appwrite: ${invoiceFileId}`);
-      }
-    } catch (pdfErr) {
-      console.error('Failed to generate or upload PDF invoice:', pdfErr.message);
-    }
-
-    // Store the payment record in Appwrite (store amount in INR)
+    // Store the payment record in Appwrite (store amount in INR; tax invoices are shared manually)
     try {
       await databases.createDocument(
         DATABASE_ID,
@@ -311,10 +259,10 @@ exports.verifyPayment = async (req, res) => {
           method: paymentDetails.method || 'razorpay',
           status: 'captured',
           paidAt: new Date().toISOString(),
-          invoiceNumber,
+          invoiceNumber: '',
           billingDetails: JSON.stringify(billingDetails),
           couponUsed: couponUsed || '',
-          invoiceFileId: invoiceFileId || ''
+          invoiceFileId: ''
         }
       );
     } catch (dbErr) {
@@ -362,6 +310,7 @@ exports.verifyPayment = async (req, res) => {
         } catch(e) { updatedBilling = {}; }
         
         updatedBilling.paidSince = startDate.toISOString();
+        if (planId) updatedBilling.planId = planId;
 
         const updatePayload = {
           subscriptionPlan: planName || 'Partner Pro',
@@ -400,35 +349,26 @@ exports.verifyPayment = async (req, res) => {
       console.error('Failed to update venue subscription:', venueErr.message);
     }
 
-    // Send payment confirmation + Invoice email
-    if (ownerEmail || billingDetails?.email) {
-      const emailTo = ownerEmail || billingDetails?.email;
-      
-      const attachments = [];
-      if (pdfBuffer) {
-        attachments.push({
-          filename: `Invoice_${invoiceNumber}.pdf`,
-          content: pdfBuffer
-        });
-      }
+    // Send payment confirmation email (without auto tax invoice PDF; tax invoices are shared manually)
+    if (ownerEmail || parsedBill?.email) {
+      const emailTo = ownerEmail || parsedBill?.email;
 
       sendPaymentConfirmationEmail(
         emailTo,
-        venueName || billingDetails?.name || 'Partner',
+        venueName || parsedBill?.name || 'Partner',
         planName || 'Subscription Plan',
-        totalInr, // Use INR for display
+        totalInr,
         {
-          invoiceNumber,
-          billingDetails,
-          date: new Date().toLocaleDateString(),
+          paymentId: razorpay_payment_id,
+          billingDetails: parsedBill,
+          date: new Date().toLocaleDateString('en-IN'),
           addons: req.body.addons || [],
           discount: req.body.discount || 0,
-          basePrice: totalInr / 1.18 // Fallback
-        },
-        attachments
+          basePrice: totalInr
+        }
       )
-      .then(() => console.log(`Invoice email sent to ${emailTo} with attachment`))
-      .catch(err => console.error(`Failed to send invoice email:`, err.message));
+      .then(() => console.log(`Payment confirmation email sent to ${emailTo}`))
+      .catch(err => console.error(`Failed to send payment confirmation email:`, err.message));
     }
 
     return res.status(200).json({ status: 'success', message: "Payment verified successfully" });
@@ -450,7 +390,7 @@ exports.getAllPayments = async (req, res) => {
       );
       const sanitized = (result.documents || []).map(p => {
         let amt = Number(p.amount || 0);
-        if (amt > 50000 && amt % 100 === 0) {
+        if (p.method !== 'quote' && amt > 50000 && amt % 100 === 0) {
           amt = amt / 100;
         }
         return { ...p, amount: amt };
@@ -512,227 +452,5 @@ exports.deletePayment = async (req, res) => {
   } catch (error) {
     console.error('Delete payment error:', error);
     return res.status(500).json({ status: 'error', message: error.message });
-  }
-};
-
-
-exports.createManualInvoice = async (req, res) => {
-  try {
-    const { venueName, email, mobile, billingAddress, gstNumber, planName, planDuration, planPrice, gstAmount, totalAmount, paymentMethod, paymentDate, startDate, expiryDate } = req.body;
-    
-    const invoiceNumber = await getNextInvoiceNumber();
-    
-    // Setup data for PDF
-    const invoiceData = {
-        invoiceNumber,
-        invoiceDate: new Date().toLocaleDateString('en-IN'),
-        venueName: venueName || 'Client',
-        ownerName: '',
-        billingAddress: billingAddress || '',
-        email: email || '',
-        mobile: mobile || '',
-        gstNumber: gstNumber || '',
-        planName: planName || 'Custom Subscription',
-        planDuration: planDuration || 'Custom',
-        startDate: startDate || new Date().toLocaleDateString('en-IN'),
-        expiryDate: expiryDate || 'N/A',
-        planPrice: planPrice || '0',
-        gstAmount: gstAmount || '0',
-        totalAmount: totalAmount || '0',
-        paymentMethod: paymentMethod || 'Manual',
-        transactionId: `TXN-${Date.now()}`,
-        paymentDate: paymentDate || new Date().toLocaleDateString('en-IN')
-    };
-
-    let pdfBuffer = null;
-    let invoiceFileId = null;
-
-    try {
-        pdfBuffer = await generateInvoicePDF(invoiceData);
-
-        if (pdfBuffer && STORAGE_BUCKET_ID) {
-            const file = await storage.createFile(
-                STORAGE_BUCKET_ID,
-                ID.unique(),
-                InputFile.fromBuffer(pdfBuffer, `Invoice_${invoiceNumber}.pdf`)
-            );
-            invoiceFileId = file.$id;
-        }
-    } catch (pdfErr) {
-        console.error('Failed to generate or upload PDF invoice:', pdfErr.message);
-    }
-
-    // Save record to DB
-    const paymentDoc = await databases.createDocument(
-        DATABASE_ID,
-        PAYMENTS_COLLECTION_ID,
-        ID.unique(),
-        {
-            razorpayOrderId: `MANUAL_${Date.now()}`,
-            razorpayPaymentId: invoiceData.transactionId,
-            venueId: '',
-            venueName: venueName || '',
-            ownerEmail: email || '',
-            planId: 'manual',
-            planName: planName || '',
-            amount: parseInt(totalAmount) || 0,
-            currency: 'INR',
-            method: paymentMethod || 'manual',
-            status: 'paid',
-            paidAt: new Date().toISOString(),
-            invoiceNumber,
-            billingDetails: JSON.stringify({ name: venueName, email: email, mobile: mobile, address: billingAddress, gstNumber: gstNumber }),
-            couponUsed: '',
-            invoiceFileId: invoiceFileId || ''
-        }
-    );
-
-    // Email to client
-    if (email && pdfBuffer) {
-        const attachments = [
-            {
-                filename: `Invoice_${invoiceNumber}.pdf`,
-                content: pdfBuffer,
-                contentType: 'application/pdf'
-            }
-        ];
-        
-        await sendPaymentConfirmationEmail(
-            email,
-            {
-                venueName: venueName || 'Valued Client',
-                planName: planName || 'Custom Plan',
-                amount: totalAmount || '0',
-                invoiceNumber,
-                billingDetails: { name: venueName, email, mobile, address: billingAddress },
-                date: new Date().toLocaleDateString(),
-                addons: [],
-                discount: 0,
-                basePrice: planPrice
-            },
-            attachments
-        ).catch(err => console.error('Failed to send invoice email:', err.message));
-    }
-
-    return res.status(200).json({ status: 'success', data: paymentDoc });
-  } catch (err) {
-    console.error('Create Manual Invoice Error:', err);
-    res.status(500).json({ status: 'error', error: err.message });
-  }
-};
-
-
-exports.previewManualInvoice = async (req, res) => {
-  try {
-    const { venueName, email, mobile, billingAddress, gstNumber, planName, planDuration, planPrice, gstAmount, totalAmount, paymentMethod, paymentDate, startDate, expiryDate } = req.body;
-    
-    const invoiceNumber = `PREVIEW-PD-${new Date().getFullYear()}-XXX`;
-    
-    // Setup data for PDF
-    const invoiceData = {
-        invoiceNumber,
-        invoiceDate: new Date().toLocaleDateString('en-IN'),
-        venueName: venueName || 'Client Preview',
-        ownerName: '',
-        billingAddress: billingAddress || '',
-        email: email || '',
-        mobile: mobile || '',
-        gstNumber: gstNumber || '',
-        planName: planName || 'Subscription Preview',
-        planDuration: planDuration || 'Preview',
-        startDate: startDate || new Date().toLocaleDateString('en-IN'),
-        expiryDate: expiryDate || 'N/A',
-        planPrice: planPrice || '0',
-        gstAmount: gstAmount || '0',
-        totalAmount: totalAmount || '0',
-        paymentMethod: paymentMethod || 'Preview',
-        transactionId: `PREVIEW-TXN`,
-        paymentDate: paymentDate || new Date().toLocaleDateString('en-IN')
-    };
-
-    const pdfBuffer = await generateInvoicePDF(invoiceData);
-
-    res.set({
-        'Content-Type': 'application/pdf',
-        'Content-Length': pdfBuffer.length
-    });
-    return res.send(pdfBuffer);
-  } catch (err) {
-    console.error('Preview Manual Invoice Error:', err);
-    res.status(500).json({ status: 'error', error: err.message });
-  }
-};
-
-
-exports.downloadInvoice = async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    let payment = null;
-    try {
-      payment = await databases.getDocument(
-        process.env.APPWRITE_DATABASE_ID,
-        process.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments',
-        id
-      );
-    } catch (docErr) {
-      // If direct ID lookup fails, search by invoiceNumber
-      const list = await databases.listDocuments(
-        process.env.APPWRITE_DATABASE_ID,
-        process.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments',
-        [Query.equal('invoiceNumber', id)]
-      );
-      if (list.documents.length > 0) {
-        payment = list.documents[0];
-      } else {
-        return res.status(404).json({ status: 'error', message: 'Invoice / Payment not found' });
-      }
-    }
-    
-    let billing = {};
-    try {
-      if (payment.billingDetails) {
-        billing = JSON.parse(payment.billingDetails);
-      }
-    } catch(e){}
-
-    let amount = Number(payment.amount || 0);
-    if (amount > 50000 && amount % 100 === 0) {
-      amount = amount / 100;
-    }
-    const basePrice = amount / 1.18;
-    const gstAmount = amount - basePrice;
-
-    const invoiceData = {
-        invoiceNumber: payment.invoiceNumber || `INV-${id.slice(-6).toUpperCase()}`,
-        invoiceDate: new Date(payment.paidAt || payment.$createdAt).toLocaleDateString('en-IN'),
-        venueName: payment.venueName || billing.name || 'Client',
-        ownerName: billing.ownerName || '',
-        billingAddress: billing.address || '',
-        email: payment.ownerEmail || billing.email || '',
-        mobile: billing.mobile || '',
-        gstNumber: billing.gstNumber || '',
-        planName: payment.planName || 'Subscription',
-        planDuration: '1 Year',
-        startDate: new Date(payment.paidAt || payment.$createdAt).toLocaleDateString('en-IN'),
-        planPrice: basePrice.toFixed(2),
-        gstAmount: gstAmount.toFixed(2),
-        totalAmount: amount.toFixed(2),
-        paymentMethod: payment.method || 'Online',
-        transactionId: payment.razorpayPaymentId || `TXN-${id}`,
-        paymentDate: new Date(payment.paidAt || payment.$createdAt).toLocaleDateString('en-IN')
-    };
-
-    const pdfBuffer = await generateInvoicePDF(invoiceData);
-
-    res.set({
-        'Content-Type': 'application/pdf',
-        'Content-Length': pdfBuffer.length,
-        'Content-Disposition': `attachment; filename="Invoice_${invoiceData.invoiceNumber}.pdf"`
-    });
-    return res.send(pdfBuffer);
-  } catch (err) {
-    console.error('Download Invoice Error:', err);
-    res.status(500).json({ status: 'error', error: err.message });
   }
 };

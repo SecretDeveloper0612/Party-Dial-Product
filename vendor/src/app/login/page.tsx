@@ -123,11 +123,9 @@ function AuthContent() {
 
     if (!isVendor && !isMasterAdmin) {
       try {
-        const { databases, Query } = await import('@/lib/appwrite');
-        const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
-        const VENUES_COL_ID = process.env.NEXT_PUBLIC_APPWRITE_VENUES_COLLECTION_ID;
-        if (DATABASE_ID && VENUES_COL_ID) {
-          const venueCheck = await databases.listDocuments(DATABASE_ID, VENUES_COL_ID, [
+        const { databases, Query, DATABASE_ID, VENUES_COLLECTION_ID } = await import('@/lib/appwrite');
+        if (DATABASE_ID && VENUES_COLLECTION_ID) {
+          const venueCheck = await databases.listDocuments(DATABASE_ID, VENUES_COLLECTION_ID, [
             Query.equal('userId', user.$id)
           ]);
           if (venueCheck.documents.length > 0) {

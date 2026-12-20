@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
+import { Poppins } from "next/font/google";
 import Script from "next/script";
 import "./main.css";
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-poppins",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Partner with PartyDial | Venue Growth Platform",
@@ -58,9 +66,13 @@ export default function RootLayout({
             fbq('track', 'PageView');
           `}
         </Script>
+        {/* Google Fonts: Poppins (Clean 400 / 500 / 600 weights matching Admin) */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
         {/* End Meta Pixel Code */}
       </head>
-      <body className="antialiased font-pd" suppressHydrationWarning>
+      <body className={`${poppins.className} ${poppins.variable} font-poppins antialiased`} suppressHydrationWarning>
         {/* Google Tag Manager (noscript) */}
         <noscript>
           <iframe
@@ -78,7 +90,14 @@ export default function RootLayout({
             height="1"
             width="1"
             style={{ display: "none" }}
+            alt=""
             src="https://www.facebook.com/tr?id=1309555186518567&ev=PageView&noscript=1"
+          />
+          <img
+            height="1"
+            width="1"
+            style={{ display: "none" }}
+            alt=""
             src="https://www.facebook.com/tr?id=1654927776021316&ev=PageView&noscript=1"
           />
         </noscript>

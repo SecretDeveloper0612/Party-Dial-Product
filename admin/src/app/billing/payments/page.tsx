@@ -25,8 +25,6 @@ interface Payment {
   amount: number;
   status: string;
   paidAt: string;
-  invoiceNumber?: string;
-  invoiceFileId?: string;
 }
 
 export default function PaymentLogsPage() {
@@ -69,6 +67,22 @@ export default function PaymentLogsPage() {
     return matchesSearch && matchesStatus;
   });
 
+  const exportCsv = () => {
+    const headers = ["PaymentID", "Venue", "Email", "Plan", "AmountINR", "Status", "PaidAt"];
+    const escapeCell = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = filteredPayments.map((p) =>
+      [p.razorpayPaymentId, p.venueName, p.ownerEmail, p.planName, p.amount, p.status, p.paidAt].map(escapeCell).join(",")
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `partydial-payments-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-8 pb-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
       
@@ -84,10 +98,11 @@ export default function PaymentLogsPage() {
           </div>
         </div>
         <button 
-          onClick={fetchPayments}
-          className="px-6 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-all flex items-center gap-2 font-bold text-sm shadow-sm"
+          type="button"
+          onClick={exportCsv}
+          className="px-6 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-all flex items-center gap-2 font-bold text-sm shadow-sm cursor-pointer"
         >
-          <Calendar size={18} /> Export CSV
+          <Download size={18} /> Export CSV
         </button>
       </div>
 
@@ -221,17 +236,6 @@ export default function PaymentLogsPage() {
                   </td>
                   <td className="px-8 py-6 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      {p.invoiceFileId && (
-                        <a 
-                          href={`${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/venues_photos/files/${p.invoiceFileId}/download?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-600 hover:bg-indigo-600 hover:text-white shadow-sm transition-all group-hover:scale-105"
-                          title="Download Invoice"
-                        >
-                          <Download size={16} />
-                        </a>
-                      )}
                       <button className="p-2.5 bg-white border border-slate-100 rounded-xl text-slate-400 hover:text-slate-900 shadow-sm transition-all group-hover:scale-105">
                          <ExternalLink size={16} />
                       </button>

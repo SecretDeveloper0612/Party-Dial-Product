@@ -1,14 +1,74 @@
 const { databases, users, DATABASE_ID, VENUES_COLLECTION_ID, LEADS_COLLECTION_ID, REVIEWS_COLLECTION_ID } = require('../config/appwrite');
 const { ID, Query, Permission, Role } = require('node-appwrite');
 const { sendPushNotification } = require('../utils/notifications');
-const { sendProfileStatusEmail, sendLeadNotificationEmail } = require('../utils/emailService');
+const { sendProfileStatusEmail, sendLeadNotificationEmail, sendPartnerVenueCredentialsEmail } = require('../utils/emailService');
 const { isVenueEligible, getBucketLabel, getLeadBucketMax } = require('../utils/paxMatcher');
+const { getVenueIntake, getAllVenueIntakes, upsertVenueIntake, sanitizePublicIntake, normalizeBlockedDates, getVenueBlockedDates, setVenueBlockedDates } = require('../utils/venueIntakeStore');
 
+function parseVenuePackagesObject(rawPackages) {
+    const base = { packages: [], halls: [], videos: [], blockedDates: [] };
+    if (!rawPackages) return base;
+    try {
+        const parsed = typeof rawPackages === 'string' ? JSON.parse(rawPackages) : rawPackages;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return { ...base, ...parsed };
+        }
+        if (Array.isArray(parsed)) {
+            return { ...base, packages: parsed };
+        }
+    } catch {}
+    return base;
+}
+
+function extractBlockedDatesForVenue(venueDoc, intake) {
+    const pkg = parseVenuePackagesObject(venueDoc?.packages);
+    if (venueDoc?.packages) {
+        try {
+            const parsed = typeof venueDoc.packages === 'string' ? JSON.parse(venueDoc.packages) : venueDoc.packages;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Array.isArray(parsed.blockedDates)) {
+                return normalizeBlockedDates(parsed.blockedDates);
+            }
+        } catch {}
+    }
+    return normalizeBlockedDates(intake?.blockedDates || pkg.blockedDates);
+}
+
+function attachBlockedDatesToVenue(venueDoc, intake) {
+    const details = extractBlockedDatesForVenue(venueDoc, intake);
+    return {
+        ...venueDoc,
+        blockedDates: details.map((d) => d.date),
+        blockedDateDetails: details,
+    };
+}
+
+const venuesListCache = new Map();
+const venueByIdCache = new Map();
+const venueReviewsCache = new Map();
+const VENUES_CACHE_TTL_MS = 60 * 1000;
+function invalidateVenuesCache() {
+    venuesListCache.clear();
+    venueByIdCache.clear();
+}
 
 // Get all venues
 exports.getAllVenues = async (req, res) => {
     try {
-        const { verified, city } = req.query;
+        const { verified, city, date } = req.query;
+        const filterDate = typeof date === 'string' ? date.trim().slice(0, 10) : '';
+        const cacheKey = `${verified || ''}|${city || ''}`;
+        const cached = venuesListCache.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) {
+            const list = filterDate && /^\d{4}-\d{2}-\d{2}$/.test(filterDate)
+                ? cached.data.filter((d) => !(Array.isArray(d.blockedDates) && d.blockedDates.includes(filterDate)))
+                : cached.data;
+            return res.status(200).json({
+                status: 'success',
+                results: list.length,
+                data: list
+            });
+        }
+
         const queries = [
             Query.orderDesc('$createdAt'),
             Query.limit(5000) // Increase limit to get all venues
@@ -29,19 +89,21 @@ exports.getAllVenues = async (req, res) => {
             queries
         );
 
-        if (venues.documents.length > 0) {
-            console.log(`[DEBUG] Full Venue Doc Sample:`, JSON.stringify(venues.documents[0], null, 2));
-        }
+        const allIntakes = getAllVenueIntakes();
+        let docs = venues.documents.map((d) => attachBlockedDatesToVenue(d, allIntakes[d.$id]));
+        venuesListCache.set(cacheKey, { data: docs, expiresAt: Date.now() + VENUES_CACHE_TTL_MS });
 
-        let docs = venues.documents;
+        const responseDocs = filterDate && /^\d{4}-\d{2}-\d{2}$/.test(filterDate)
+            ? docs.filter((d) => !(Array.isArray(d.blockedDates) && d.blockedDates.includes(filterDate)))
+            : docs;
 
         // Return all documents — ranking/filtering is handled on the client.
         // The client splits venues into premium (paid+complete) and others (free, always shown at bottom).
 
         return res.status(200).json({
             status: 'success',
-            results: docs.length,
-            data: docs
+            results: responseDocs.length,
+            data: responseDocs
         });
     } catch (error) {
         console.error('Error fetching venues:', error);
@@ -71,6 +133,7 @@ exports.approveVenue = async (req, res) => {
             id,
             updatePayload
         );
+        invalidateVenuesCache();
 
         // Send Approval Email (Non-blocking but logged)
         if (updated.contactEmail) {
@@ -102,7 +165,7 @@ exports.rejectVenue = async (req, res) => {
         // Fetch current doc to check for missing required fields (like capacity)
         const currentDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
         
-        const updatePayload = { isVerified: true, status: 'rejected' };
+        const updatePayload = { isVerified: false, status: 'rejected' };
         // If capacity is missing (required in new schema), add a default
         if (currentDoc.capacity === undefined || currentDoc.capacity === null || currentDoc.capacity < 1) {
             updatePayload.capacity = 1;
@@ -114,6 +177,7 @@ exports.rejectVenue = async (req, res) => {
             id,
             updatePayload
         );
+        invalidateVenuesCache();
 
         // Send Rejection Email (Non-blocking but logged)
         if (updated.contactEmail) {
@@ -148,7 +212,6 @@ exports.updateVenue = async (req, res) => {
             'venueName',
             'ownerName',
             'description',
-            'address',
             'landmark',
             'city',
             'state',
@@ -160,12 +223,12 @@ exports.updateVenue = async (req, res) => {
             'contactEmail',
             'capacity',
             'venueType',
-            'gstNumber',
             'billingDetails',
             'onboardingComplete',
             'perPlateVeg',
             'perPlateNonVeg',
-            'foodTypes'
+            'foodTypes',
+            'packages'
         ];
 
         // These fields are stored as JSON strings in Appwrite (string attribute type)
@@ -177,6 +240,10 @@ exports.updateVenue = async (req, res) => {
                 if (field === 'capacity' || field === 'rooms') {
                     // capacity and rooms must be an integer
                     payload[field] = parseInt(updateData[field]) || 0;
+                } else if (field === 'packages') {
+                    payload.packages = typeof updateData.packages === 'string'
+                        ? updateData.packages
+                        : JSON.stringify(updateData.packages);
                 } else if (stringArrayFields.includes(field)) {
                     // Appwrite stores these as string attributes containing JSON arrays
                     const val = updateData[field];
@@ -193,6 +260,68 @@ exports.updateVenue = async (req, res) => {
                 }
             }
         });
+
+        // Map address fallback to landmark & persist address/gstNumber inside billingDetails safely
+        if (updateData.address !== undefined && !payload.landmark && String(updateData.address || '').trim()) {
+            payload.landmark = String(updateData.address).trim();
+        }
+        if ((updateData.address !== undefined || updateData.gstNumber !== undefined) && updateData.billingDetails === undefined) {
+            let existingBilling = {};
+            try {
+                const currentDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+                if (currentDoc?.billingDetails) {
+                    existingBilling = typeof currentDoc.billingDetails === 'string'
+                        ? JSON.parse(currentDoc.billingDetails)
+                        : currentDoc.billingDetails;
+                }
+            } catch {}
+            payload.billingDetails = JSON.stringify({
+                ...existingBilling,
+                ...(updateData.address !== undefined ? { address: updateData.address } : {}),
+                ...(updateData.gstNumber !== undefined ? { gstNumber: updateData.gstNumber } : {})
+            });
+        }
+
+        // If caller passes `videos` array directly without raw `packages`, preserve existing packages fields & merge videos
+        if (Array.isArray(updateData.videos) && updateData.packages === undefined) {
+            const cleanVideos = updateData.videos
+                .map((v) => String(v || '').trim())
+                .filter(Boolean);
+            let existingPkg = { packages: [], halls: [] };
+            try {
+                const currentDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+                if (currentDoc?.packages) {
+                    const parsed = JSON.parse(currentDoc.packages);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        existingPkg = { ...existingPkg, ...parsed };
+                    } else if (Array.isArray(parsed)) {
+                        existingPkg.packages = parsed;
+                    }
+                }
+            } catch (pkgErr) {
+                console.warn('Could not read existing packages while merging videos:', pkgErr.message);
+            }
+            payload.packages = JSON.stringify({
+                ...existingPkg,
+                videos: cleanVideos
+            });
+        }
+
+        if (Array.isArray(updateData.blockedDates)) {
+            const normalizedDates = normalizeBlockedDates(updateData.blockedDates);
+            let existingPkg = parseVenuePackagesObject(payload.packages);
+            if (!payload.packages) {
+                try {
+                    const currentDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+                    existingPkg = parseVenuePackagesObject(currentDoc?.packages);
+                } catch {}
+            }
+            payload.packages = JSON.stringify({
+                ...existingPkg,
+                blockedDates: normalizedDates
+            });
+            setVenueBlockedDates(id, normalizedDates);
+        }
 
         if (updateData.vendorId) {
             payload.userId = updateData.vendorId;
@@ -248,6 +377,7 @@ exports.updateVenue = async (req, res) => {
             payload,
             permissions
         );
+        invalidateVenuesCache();
 
         return res.status(200).json({
             status: 'success',
@@ -268,15 +398,41 @@ exports.updateVenue = async (req, res) => {
 // Get single venue
 exports.getVenueById = async (req, res) => {
     try {
-        const venue = await databases.getDocument(
-            DATABASE_ID,
-            VENUES_COLLECTION_ID,
-            req.params.id
-        );
+        const venueId = req.params.id;
+        const cachedVenue = venueByIdCache.get(venueId);
+        let venue = cachedVenue && cachedVenue.expiresAt > Date.now() ? cachedVenue.data : null;
+
+        if (!venue) {
+            for (const entry of venuesListCache.values()) {
+                if (entry.expiresAt > Date.now() && Array.isArray(entry.data)) {
+                    const found = entry.data.find((d) => d.$id === venueId);
+                    if (found) {
+                        venue = found;
+                        venueByIdCache.set(venueId, { data: venue, expiresAt: Date.now() + VENUES_CACHE_TTL_MS });
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!venue) {
+            venue = await databases.getDocument(
+                DATABASE_ID,
+                VENUES_COLLECTION_ID,
+                venueId
+            );
+            venueByIdCache.set(venueId, { data: venue, expiresAt: Date.now() + VENUES_CACHE_TTL_MS });
+        }
+
+        const intake = getVenueIntake(venue.$id);
+        const enriched = attachBlockedDatesToVenue(venue, intake);
 
         return res.status(200).json({
             status: 'success',
-            data: venue
+            data: {
+                ...enriched,
+                publicIntake: sanitizePublicIntake(intake),
+            }
         });
     } catch (error) {
         console.error('Error fetching venue:', error);
@@ -562,7 +718,8 @@ exports.getVenueLeads = async (req, res) => {
             [
                 Query.equal('venueId', venueId),
                 Query.greaterThan('$createdAt', registrationDate),
-                Query.orderDesc('$createdAt')
+                Query.orderDesc('$createdAt'),
+                Query.limit(1000)
             ]
         );
 
@@ -602,6 +759,14 @@ exports.submitReview = async (req, res) => {
             });
         }
 
+        const parsedRating = parseInt(String(rating), 10);
+        if (!Number.isFinite(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'Rating must be an integer between 1 and 5'
+            });
+        }
+
         let review;
         if (userEmail) {
             const existingReviews = await databases.listDocuments(
@@ -615,7 +780,7 @@ exports.submitReview = async (req, res) => {
                     DATABASE_ID,
                     REVIEWS_COLLECTION_ID,
                     existingReviews.documents[0].$id,
-                    { rating: parseInt(rating), comment }
+                    { rating: parsedRating, comment }
                 );
             }
         }
@@ -629,7 +794,7 @@ exports.submitReview = async (req, res) => {
                     venueId,
                     userName,
                     userEmail: userEmail || '',
-                    rating: parseInt(rating),
+                    rating: parsedRating,
                     comment,
                     vendorReply: ''
                 }
@@ -665,6 +830,9 @@ exports.submitReview = async (req, res) => {
             // Non-blocking error, so we continue to return success for the review
         }
 
+        venueReviewsCache.delete(venueId);
+        venueByIdCache.delete(venueId);
+
         return res.status(201).json({
             status: 'success',
             message: 'Review submitted successfully',
@@ -683,14 +851,30 @@ exports.submitReview = async (req, res) => {
 exports.getVenueReviews = async (req, res) => {
     try {
         const { venueId } = req.params;
+        const cached = venueReviewsCache.get(venueId);
+        if (cached && cached.expiresAt > Date.now()) {
+            return res.status(200).json({
+                status: 'success',
+                results: cached.total,
+                data: cached.data
+            });
+        }
+
         const reviews = await databases.listDocuments(
             DATABASE_ID,
             REVIEWS_COLLECTION_ID,
             [
                 Query.equal('venueId', venueId),
-                Query.orderDesc('$createdAt')
+                Query.orderDesc('$createdAt'),
+                Query.limit(1000)
             ]
         );
+
+        venueReviewsCache.set(venueId, {
+            total: reviews.total,
+            data: reviews.documents,
+            expiresAt: Date.now() + VENUES_CACHE_TTL_MS
+        });
 
         return res.status(200).json({
             status: 'success',
@@ -727,6 +911,7 @@ exports.replyToReview = async (req, res) => {
                 vendorReply: reply
             }
         );
+        if (review && review.venueId) venueReviewsCache.delete(review.venueId);
 
         return res.status(200).json({
             status: 'success',
@@ -760,6 +945,8 @@ exports.deleteReview = async (req, res) => {
             REVIEWS_COLLECTION_ID,
             reviewId
         );
+        venueReviewsCache.delete(venueId);
+        venueByIdCache.delete(venueId);
 
         // --- UPDATE VENUE RATING ---
         try {
@@ -806,7 +993,11 @@ exports.proxyImage = async (req, res) => {
         const { bucketId, fileId } = req.params;
         const { storage, STORAGE_BUCKET_ID } = require('../config/appwrite');
 
+        const allowedBuckets = new Set([STORAGE_BUCKET_ID, 'venues_photos'].filter(Boolean));
         const activeBucketId = (bucketId && bucketId !== 'undefined' && bucketId !== 'null') ? bucketId : STORAGE_BUCKET_ID;
+        if (!allowedBuckets.has(activeBucketId)) {
+            return res.status(403).send('Access denied for requested storage bucket');
+        }
 
         // 1. Get the file preview/view content
         // In node-appwrite, this usually returns a Uint8Array/Buffer
@@ -958,11 +1149,16 @@ exports.createVenue = async (req, res) => {
 
     // Add default timestamps and identifiers
     const documentId = ID.unique();
-    const newVenue = await databases.createDocument(
-      DATABASE_ID,
-      VENUES_COLLECTION_ID,
-      documentId,
-      {
+    const cleanVideos = Array.isArray(venueData.videos)
+      ? venueData.videos.map((v) => String(v || '').trim()).filter(Boolean)
+      : [];
+    const packagesPayload = venueData.packages
+      ? (typeof venueData.packages === 'string' ? venueData.packages : JSON.stringify(venueData.packages))
+      : cleanVideos.length > 0
+        ? JSON.stringify({ packages: [], halls: [], videos: cleanVideos })
+        : undefined;
+
+    const createPayload = {
         venueName: venueData.venueName || 'Unnamed Venue',
         venueType: venueData.category || 'Banquet Hall',
         city: venueData.city || 'Unknown',
@@ -973,10 +1169,10 @@ exports.createVenue = async (req, res) => {
         capacity: venueData.capacity !== undefined ? parseInt(venueData.capacity) : 500,
         perPlateVeg: venueData.perPlateVeg || '0',
         perPlateNonVeg: venueData.perPlateNonVeg || '0',
-        amenities: venueData.amenities || '',
-        eventTypes: venueData.eventTypes || '',
-        foodTypes: venueData.foodTypes || '',
-        photos: venueData.photos || '',
+        amenities: Array.isArray(venueData.amenities) ? JSON.stringify(venueData.amenities) : (venueData.amenities || ''),
+        eventTypes: Array.isArray(venueData.eventTypes) ? JSON.stringify(venueData.eventTypes) : (venueData.eventTypes || ''),
+        foodTypes: Array.isArray(venueData.foodTypes) ? JSON.stringify(venueData.foodTypes) : (venueData.foodTypes || ''),
+        photos: Array.isArray(venueData.photos) ? JSON.stringify(venueData.photos) : (venueData.photos || ''),
         userId: assignedUserId,
         ownerName: venueData.ownerName || 'PartyDial Admin',
         contactNumber: venueData.phone || '0000000000',
@@ -991,10 +1187,33 @@ exports.createVenue = async (req, res) => {
         totalReviews: 0,
         subscriptionPlan: 'free',
         subscriptionStatus: 'inactive'
-      },
+    };
+    if (packagesPayload) {
+      createPayload.packages = packagesPayload;
+    }
+
+    const newVenue = await databases.createDocument(
+      DATABASE_ID,
+      VENUES_COLLECTION_ID,
+      documentId,
+      createPayload,
       permissions
     );
+    invalidateVenuesCache();
     res.status(201).json({ status: 'success', data: newVenue, authUserId });
+
+    // Best-effort automated credentials email when admin creates a venue directly with a partner email & password
+    if (authUserId && email && password && email !== 'admin@partydial.com') {
+      const vendorLoginUrl = process.env.VENDOR_LOGIN_URL || 'https://partner.partydial.com/login';
+      sendPartnerVenueCredentialsEmail(
+        email,
+        vendorName,
+        newVenue.venueName || venueData.venueName || 'Your Venue',
+        email,
+        password,
+        vendorLoginUrl
+      ).catch((err) => console.warn('Partner welcome email skipped in createVenue:', err.message));
+    }
   } catch (error) {
     console.error('Error creating venue:', error);
     res.status(500).json({ status: 'error', message: error.message });
@@ -1011,6 +1230,7 @@ exports.deleteVenue = async (req, res) => {
 
     // Delete venue document from Appwrite
     await databases.deleteDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+    invalidateVenuesCache();
 
     return res.status(200).json({
       status: 'success',
@@ -1022,5 +1242,382 @@ exports.deleteVenue = async (req, res) => {
       status: 'error',
       message: error.message || 'Failed to delete venue'
     });
+  }
+};
+
+/**
+ * Assign Partner Login Credentials (Email + Password) to a Venue & Auto-Send Email
+ * Converts a "Listed by PartyDial" venue into a Partner-managed ("Listed by Own" or "Paid Partner") venue.
+ */
+exports.grantPartnerAccess = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      ownerName,
+      email,
+      password,
+      autoGeneratePassword = false,
+      grantSubscription = false,
+      planName = '',
+      days = 90,
+      startDate,
+      sendEmail = true,
+    } = req.body || {};
+
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!id || !cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'A valid partner email ID is required.',
+      });
+    }
+
+    const generateReadablePassword = () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+      let code = 'PD@';
+      for (let i = 0; i < 7; i += 1) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    };
+
+    const rawPass = String(password || '').trim();
+    const finalPassword = rawPass || (autoGeneratePassword ? generateReadablePassword() : '');
+    if (!finalPassword || finalPassword.length < 8) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Password must be at least 8 characters (or enable auto-generate).',
+      });
+    }
+
+    const venue = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+    const partnerDisplayName =
+      String(ownerName || '').trim() ||
+      (venue.ownerName && venue.ownerName !== 'PartyDial Admin' ? venue.ownerName : venue.venueName) ||
+      'Partner';
+
+    // 1. Create or update Appwrite Auth user with vendor label + new password
+    let authUserId = null;
+    try {
+      const existingUsers = await users.list([Query.equal('email', cleanEmail)]);
+      if (existingUsers.total > 0) {
+        const existingUser = existingUsers.users[0];
+        authUserId = existingUser.$id;
+        const currentLabels = existingUser.labels || [];
+        if (!currentLabels.includes('vendor')) {
+          await users.updateLabels(authUserId, [...currentLabels, 'vendor']);
+        }
+        await users.updatePassword(authUserId, finalPassword);
+        if (partnerDisplayName) {
+          await users.updateName(authUserId, partnerDisplayName).catch(() => {});
+        }
+      } else {
+        const createdUser = await users.create(
+          ID.unique(),
+          cleanEmail,
+          undefined,
+          finalPassword,
+          partnerDisplayName
+        );
+        authUserId = createdUser.$id;
+        await users.updateLabels(authUserId, ['vendor']).catch(() => {});
+      }
+    } catch (authErr) {
+      console.error('grantPartnerAccess Auth Error:', authErr);
+      return res.status(400).json({
+        status: 'error',
+        message: `Failed to configure partner login account: ${authErr.message}`,
+      });
+    }
+
+    // 2. Transfer ownership & optionally activate Paid Partner plan on Venue document
+    const updatePayload = {
+      userId: authUserId,
+      contactEmail: cleanEmail,
+      ownerName: partnerDisplayName,
+      isVerified: true,
+      status: 'active',
+      onboardingComplete: true,
+    };
+
+    if (!venue.capacity || Number(venue.capacity) < 1) {
+      updatePayload.capacity = 1;
+    }
+
+    let activatedPlanLabel = '';
+    if (grantSubscription && planName) {
+      const start = new Date(startDate || new Date());
+      const validityDays = Math.max(1, parseInt(days, 10) || 90);
+      const expiry = new Date(start);
+      expiry.setDate(start.getDate() + validityDays);
+
+      let billingObj = {};
+      try {
+        billingObj =
+          typeof venue.billingDetails === 'string'
+            ? JSON.parse(venue.billingDetails)
+            : venue.billingDetails || {};
+      } catch {
+        billingObj = {};
+      }
+      billingObj.paidSince = start.toISOString();
+
+      updatePayload.subscriptionPlan = planName;
+      updatePayload.subscriptionExpiry = expiry.toISOString();
+      updatePayload.billingDetails = JSON.stringify(billingObj);
+      activatedPlanLabel = `${planName} (${validityDays} Days, till ${expiry.toLocaleDateString('en-IN')})`;
+    }
+
+    const permissions = [
+      Permission.read(Role.user(authUserId)),
+      Permission.update(Role.user(authUserId)),
+      Permission.delete(Role.user(authUserId)),
+      Permission.read(Role.any()),
+    ];
+
+    let updatedVenue;
+    try {
+      updatedVenue = await databases.updateDocument(
+        DATABASE_ID,
+        VENUES_COLLECTION_ID,
+        id,
+        updatePayload,
+        permissions
+      );
+    } catch (docErr) {
+      if (docErr.message && docErr.message.includes('billingDetails')) {
+        const safePayload = { ...updatePayload };
+        delete safePayload.billingDetails;
+        updatedVenue = await databases.updateDocument(
+          DATABASE_ID,
+          VENUES_COLLECTION_ID,
+          id,
+          safePayload,
+          permissions
+        );
+      } else {
+        throw docErr;
+      }
+    }
+
+    // 3. Automatically send login ID & password email to partner
+    let emailSent = false;
+    let emailError = null;
+    if (sendEmail) {
+      try {
+        const loginUrl = process.env.VENDOR_LOGIN_URL || 'https://partner.partydial.com/login';
+        await sendPartnerVenueCredentialsEmail(
+          cleanEmail,
+          partnerDisplayName,
+          venue.venueName || 'Your Venue',
+          cleanEmail,
+          finalPassword,
+          loginUrl,
+          activatedPlanLabel
+        );
+        emailSent = true;
+      } catch (mailErr) {
+        emailError = mailErr.message;
+        console.warn('Partner credentials email failed:', mailErr.message);
+      }
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: emailSent
+        ? `Partner access assigned & login email sent to ${cleanEmail}`
+        : `Partner access assigned for ${cleanEmail}`,
+      data: updatedVenue,
+      credentials: {
+        email: cleanEmail,
+        password: finalPassword,
+      },
+      emailSent,
+      emailError,
+    });
+  } catch (error) {
+    console.error('grantPartnerAccess Error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'Failed to grant partner access',
+    });
+  }
+};
+
+/**
+ * List Paid Venues alongside their SEO & Call-Team Intake Status (Admin Only)
+ */
+exports.listPaidVenuesIntake = async (req, res) => {
+  try {
+    const result = await databases.listDocuments(DATABASE_ID, VENUES_COLLECTION_ID, [
+      Query.orderDesc('$createdAt'),
+      Query.limit(1000),
+    ]);
+
+    const intakesMap = getAllVenueIntakes();
+    const now = Date.now();
+
+    const paidVenues = (result.documents || [])
+      .filter((doc) => {
+        const sub = String(doc.subscriptionPlan || '').trim();
+        const subStatus = String(doc.subscriptionStatus || '').trim().toLowerCase();
+        const expiryStr = doc.subscriptionExpiry || doc.subscriptionExpiryDate || null;
+        if (!sub || sub === 'free' || sub === 'None') return false;
+        if (subStatus === 'expired') return false;
+        if (expiryStr) {
+          const exp = new Date(expiryStr);
+          if (!Number.isNaN(exp.getTime()) && now > exp.getTime()) return false;
+        }
+        return true;
+      })
+      .map((doc) => ({
+        id: doc.$id,
+        venueName: doc.venueName || doc.businessName || 'Unnamed Venue',
+        venueType: doc.venueType || 'Banquet Hall',
+        city: doc.city || '',
+        state: doc.state || '',
+        landmark: doc.landmark || '',
+        contactNumber: doc.contactNumber || '',
+        contactEmail: doc.contactEmail || doc.ownerEmail || '',
+        ownerName: doc.ownerName || '',
+        capacity: Number(doc.capacity || 0),
+        subscriptionPlan: doc.subscriptionPlan || '',
+        subscriptionExpiry: doc.subscriptionExpiry || null,
+        intake: intakesMap[doc.$id] || null,
+      }));
+
+    return res.status(200).json({ status: 'success', data: paidVenues });
+  } catch (error) {
+    console.error('listPaidVenuesIntake Error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'Failed to fetch paid venues intake data',
+    });
+  }
+};
+
+exports.getVenueIntakeById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const intake = getVenueIntake(id);
+    return res.status(200).json({ status: 'success', data: intake });
+  } catch (error) {
+    return res.status(500).json({ status: 'error', message: error.message || 'Failed to get venue intake' });
+  }
+};
+
+exports.saveVenueIntake = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const intakeData = req.body || {};
+    if (!id) {
+      return res.status(400).json({ status: 'error', message: 'Venue ID is required' });
+    }
+
+    const saved = upsertVenueIntake(id, intakeData);
+
+    // Also sync core searchable/SEO attributes onto the Appwrite venue doc best-effort
+    try {
+      const venuePatch = {};
+      if (intakeData.basics?.venueName) venuePatch.venueName = intakeData.basics.venueName;
+      if (intakeData.basics?.venueType) venuePatch.venueType = intakeData.basics.venueType;
+      if (intakeData.basics?.city) venuePatch.city = intakeData.basics.city;
+      if (intakeData.basics?.area || intakeData.basics?.landmark) {
+        venuePatch.landmark = [intakeData.basics.area, intakeData.basics.landmark].filter(Boolean).join(', ');
+      }
+      if (intakeData.basics?.contactMobile) venuePatch.contactNumber = intakeData.basics.contactMobile;
+      if (intakeData.basics?.contactName) venuePatch.ownerName = intakeData.basics.contactName;
+
+      const allowedCats = intakeData.partyCategories?.allowedCategories;
+      if (Array.isArray(allowedCats) && allowedCats.length > 0) {
+        venuePatch.eventTypes = JSON.stringify(allowedCats);
+      }
+
+      const maxCap = Math.max(
+        0,
+        ...(Array.isArray(intakeData.spaces) ? intakeData.spaces.map((s) => Number(s.floatingMax || s.banquetMax || 0)) : [0])
+      );
+      if (maxCap > 0) venuePatch.capacity = maxCap;
+
+      if (intakeData.pricingDisplay?.vegRate) {
+        venuePatch.perPlateVeg = String(intakeData.pricingDisplay.vegRate);
+      }
+      if (intakeData.pricingDisplay?.nonVegRate) {
+        venuePatch.perPlateNonVeg = String(intakeData.pricingDisplay.nonVegRate);
+      }
+
+      if (Object.keys(venuePatch).length > 0) {
+        await databases.updateDocument(DATABASE_ID, VENUES_COLLECTION_ID, id, venuePatch).catch(() => {});
+      }
+    } catch (syncErr) {
+      console.warn('Non-fatal Appwrite sync skipped during saveVenueIntake:', syncErr.message);
+    }
+
+    return res.status(200).json({ status: 'success', data: saved });
+  } catch (error) {
+    console.error('saveVenueIntake Error:', error);
+    return res.status(500).json({ status: 'error', message: error.message || 'Failed to save venue intake' });
+  }
+};
+
+exports.getVenueBlockedDates = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ status: 'error', message: 'Venue ID is required' });
+    }
+    let venueDoc = null;
+    try {
+      venueDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+    } catch {}
+    const details = extractBlockedDatesForVenue(venueDoc, getVenueIntake(id));
+    return res.status(200).json({
+      status: 'success',
+      data: details,
+      dates: details.map((d) => d.date),
+    });
+  } catch (error) {
+    console.error('getVenueBlockedDates Error:', error);
+    return res.status(500).json({ status: 'error', message: error.message || 'Failed to fetch blocked dates' });
+  }
+};
+
+exports.updateVenueBlockedDates = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ status: 'error', message: 'Venue ID is required' });
+    }
+    const rawList = Array.isArray(req.body?.blockedDates) ? req.body.blockedDates : [];
+    const normalized = normalizeBlockedDates(rawList);
+
+    // Save to local intake store immediately
+    setVenueBlockedDates(id, normalized);
+
+    // Also persist inside Appwrite venue document's packages JSON
+    try {
+      const currentDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, id);
+      const existingPkg = parseVenuePackagesObject(currentDoc?.packages);
+      await databases.updateDocument(DATABASE_ID, VENUES_COLLECTION_ID, id, {
+        packages: JSON.stringify({
+          ...existingPkg,
+          blockedDates: normalized,
+        }),
+      });
+    } catch (syncErr) {
+      console.warn('Appwrite packages sync for blockedDates failed:', syncErr.message);
+    }
+
+    invalidateVenuesCache();
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Calendar blocked dates updated',
+      data: normalized,
+      dates: normalized.map((d) => d.date),
+    });
+  } catch (error) {
+    console.error('updateVenueBlockedDates Error:', error);
+    return res.status(500).json({ status: 'error', message: error.message || 'Failed to update blocked dates' });
   }
 };

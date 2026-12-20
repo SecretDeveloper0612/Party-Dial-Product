@@ -107,8 +107,24 @@ export default function FreeListingLanding() {
 
     setIsSubmitting(true);
     try {
-      const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
-      
+      const rawServerUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const cleanBase = rawServerUrl.replace(/\/+$/, '');
+      const serverUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
+
+      // Upload photos to Appwrite Storage first so uploaded media is persisted
+      let uploadedPhotoIds: string[] = [];
+      if (photos.length > 0) {
+        try {
+          const { storage, STORAGE_BUCKET_ID, ID } = await import('@/lib/appwrite');
+          const uploads = await Promise.all(
+            photos.map((file) => storage.createFile(STORAGE_BUCKET_ID, ID.unique(), file))
+          );
+          uploadedPhotoIds = uploads.map((f) => f.$id);
+        } catch (uploadErr) {
+          console.warn('Photo upload during free listing failed:', uploadErr);
+        }
+      }
+
       const randomPass = Math.random().toString(36).slice(-8) + 'pd24';
       
       const response = await fetch(`${serverUrl}/auth/register`, {
@@ -121,11 +137,14 @@ export default function FreeListingLanding() {
           venueName: formData.venueName,
           ownerName: formData.ownerName,
           phone: formData.phone,
+          address: formData.address,
+          landmark: formData.address,
           city: formData.city,
           state: formData.state,
           pincode: formData.pincode,
           venueType: formData.venueType,
           capacity: formData.capacity,
+          photos: uploadedPhotoIds,
           subscriptionPlan: 'free',
           accessLevel: 'limited'
         }),
@@ -448,7 +467,7 @@ export default function FreeListingLanding() {
             </div>
             <div className="lg:w-1/2">
                <div className="relative aspect-video rounded-[40px] overflow-hidden shadow-2xl group cursor-pointer border-8 border-slate-50">
-                  <img src="https://images.unsplash.com/photo-1540575861501-7ad058df328d?auto=format&fit=crop&q=80" alt="About Us Story" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                  <img src="https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&q=80" alt="About Us Story" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
                   <div className="absolute inset-0 bg-slate-900/40 group-hover:bg-slate-900/20 transition-all duration-500 flex items-center justify-center">
                      <div className="w-24 h-24 rounded-full bg-white text-pd-pink flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform">
                         <Play size={32} className="ml-2 fill-pd-pink" />

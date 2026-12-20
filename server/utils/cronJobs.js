@@ -83,7 +83,7 @@ const automateProfileReminders = async () => {
             VENUES_COLLECTION_ID,
             [
                 Query.equal('onboardingComplete', false),
-                Query.lessThan('registrationDate', isoDate),
+                Query.lessThan('$createdAt', isoDate),
                 Query.limit(1000)
             ]
         );
@@ -153,8 +153,25 @@ cron.schedule('*/5 * * * *', () => {
     automateGSheetSync();
 });
 
-// Run once on server start for immediate testing
-automateGSheetSync();
+// Schedule 24h Set-2 / Set-3 Auto Lead Escalation sweep every 5 minutes
+cron.schedule('*/5 * * * *', async () => {
+    try {
+        const { processDueBatchReleases } = require('../services/autoLeadEngine');
+        const summary = await processDueBatchReleases();
+        if (summary.releasedSet2 > 0 || summary.releasedSet3 > 0) {
+            console.log(`[AutoLeadCron] Escalated sets -> Set 2: ${summary.releasedSet2}, Set 3: ${summary.releasedSet3}`);
+        }
+    } catch (err) {
+        console.error('[AutoLeadCron] Sweep error:', err.message);
+    }
+});
+
+// Run once on server start (avoid duplicate calls if module reloaded)
+let hasRunStartupGSheetSync = false;
+if (!hasRunStartupGSheetSync) {
+    hasRunStartupGSheetSync = true;
+    automateGSheetSync();
+}
 
 module.exports = { 
     automateLeadStatus, 

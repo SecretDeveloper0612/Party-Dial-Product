@@ -1,8 +1,22 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Phone, ArrowRight, Pencil, RotateCcw, AlertCircle, Loader2 } from 'lucide-react';
+import {
+  Phone,
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  Pencil,
+  RotateCcw,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import { account, ID } from '@/lib/appwrite';
 
 const COUNTRY_CODES = [
@@ -35,11 +49,16 @@ export default function MobileOtpAuthForm({
   onSuccess,
   onGoogleLogin,
 }: MobileOtpAuthFormProps) {
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [step, setStep] = useState<'phone' | 'otp' | 'email'>('phone');
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneInput, setPhoneInput] = useState('');
   const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
   const [authUserId, setAuthUserId] = useState('');
+  const [emailMode, setEmailMode] = useState<'signin' | 'signup'>('signin');
+  const [emailName, setEmailName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
@@ -173,6 +192,65 @@ export default function MobileOtpAuthForm({
       onSuccess();
     } catch (err: any) {
       setError(err?.message || 'Invalid or expired OTP. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isLoading) return;
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail || !passwordInput) {
+      setError('Please enter your email and password.');
+      return;
+    }
+    if (emailMode === 'signup') {
+      if (!emailName.trim() || emailName.trim().length < 2) {
+        setError('Please enter your full name (at least 2 characters).');
+        return;
+      }
+      if (passwordInput.length < 8) {
+        setError('Password must be at least 8 characters long.');
+        return;
+      }
+    }
+
+    setError('');
+    setIsLoading(true);
+    try {
+      // Clear any stale session before creating an email/password session
+      try {
+        await account.deleteSession('current');
+      } catch {
+        // Ignore if no active session
+      }
+
+      if (emailMode === 'signup') {
+        await account.create(ID.unique(), trimmedEmail, passwordInput, emailName.trim());
+      }
+
+      await account.createEmailPasswordSession(trimmedEmail, passwordInput);
+      const loggedUser = await account.get();
+      const labels = Array.isArray(loggedUser?.labels) ? loggedUser.labels : [];
+      const isVendor = labels.includes('vendor');
+      const isMasterAdmin =
+        loggedUser?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
+
+      if (isVendor || isMasterAdmin) {
+        await account.deleteSession('current').catch(() => {});
+        setError('Venue Partners and Admins cannot sign in to the user portal here.');
+        return;
+      }
+
+      window.dispatchEvent(new Event('auth-change'));
+      onSuccess();
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Unable to sign in. Please check your email and password.';
+      setError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -316,6 +394,184 @@ export default function MobileOtpAuthForm({
             </svg>
             <span>Continue with Google</span>
           </button>
+
+          <div className="mt-4 pt-3 border-t border-[#EAEAEA] text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep('email');
+              }}
+              className="text-xs font-semibold text-slate-600 hover:text-[#E11D47] underline underline-offset-2 transition-colors"
+            >
+              Or sign in with Email &amp; Password
+            </button>
+          </div>
+        </motion.div>
+      ) : step === 'email' ? (
+        <motion.div
+          key="email-step"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2, ease: 'easeInOut' }}
+        >
+          <div className="flex items-center justify-between mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep('phone');
+              }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-[#E11D47]"
+            >
+              <ArrowLeft size={13} />
+              <span>Mobile OTP</span>
+            </button>
+            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setEmailMode('signin');
+                }}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  emailMode === 'signin'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setEmailMode('signup');
+                }}
+                className={`px-2.5 py-1 rounded-md transition-colors ${
+                  emailMode === 'signup'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Sign Up
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleEmailAuth} className="space-y-3.5">
+            {emailMode === 'signup' && (
+              <div>
+                <label className="block text-xs font-semibold text-[#202124] uppercase tracking-wider mb-1">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User
+                    size={16}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777] pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={emailName}
+                    onChange={(e) => {
+                      setEmailName(e.target.value);
+                      setError('');
+                    }}
+                    placeholder="Your full name"
+                    required
+                    className="w-full h-11 pl-10 pr-4 bg-[#F8F9FA] border border-[#EAEAEA] rounded-xl text-sm text-[#202124] focus:bg-white focus:border-[#E11D47] focus:ring-2 focus:ring-[#E11D47]/15 outline-none transition-all"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-[#202124] uppercase tracking-wider mb-1">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777] pointer-events-none"
+                />
+                <input
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => {
+                    setEmailInput(e.target.value);
+                    setError('');
+                  }}
+                  placeholder="you@example.com"
+                  required
+                  className="w-full h-11 pl-10 pr-4 bg-[#F8F9FA] border border-[#EAEAEA] rounded-xl text-sm text-[#202124] focus:bg-white focus:border-[#E11D47] focus:ring-2 focus:ring-[#E11D47]/15 outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-[#202124] uppercase tracking-wider">
+                  Password
+                </label>
+                {emailMode === 'signin' && (
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-semibold text-[#E11D47] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
+              <div className="relative">
+                <Lock
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777777] pointer-events-none"
+                />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    setError('');
+                  }}
+                  placeholder={emailMode === 'signup' ? 'Min 8 characters' : 'Enter your password'}
+                  required
+                  className="w-full h-11 pl-10 pr-10 bg-[#F8F9FA] border border-[#EAEAEA] rounded-xl text-sm text-[#202124] focus:bg-white focus:border-[#E11D47] focus:ring-2 focus:ring-[#E11D47]/15 outline-none transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#777777] hover:text-[#202124]"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-100 text-xs text-[#E11D47] font-medium">
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoading || !emailInput.trim() || !passwordInput}
+              className="w-full h-11 bg-[#E11D47] hover:bg-[#be123c] text-white rounded-xl font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <>
+                  <span>{emailMode === 'signup' ? 'Create Account & Continue' : 'Sign In'}</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </form>
         </motion.div>
       ) : (
         <motion.div

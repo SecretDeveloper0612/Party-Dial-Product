@@ -1,12 +1,15 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { Search, MapPin, CheckCircle, AlertTriangle, ShieldAlert, Plus, Filter, Download } from 'lucide-react';
+import { Search, MapPin, CheckCircle, AlertTriangle, ShieldAlert, Plus, Filter, Download, KeyRound, Video, Trash2 } from 'lucide-react';
 import { storage, ID, STORAGE_BUCKET_ID } from '../../lib/appwrite';
+import GrantPartnerAccessModal, { PartnerAccessVenueTarget } from '../../components/GrantPartnerAccessModal';
 
 export default function ListingVenuesPage() {
   
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All Statuses');
+  const [claimFilter, setClaimFilter] = useState('All Claim States');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
   // Form state
@@ -16,11 +19,13 @@ export default function ListingVenuesPage() {
     email: '', password: '', description: '', state: '', pincode: '', mapLink: '',
     capacity: '', vegPrice: '', nonVegPrice: '',
     amenities: [] as string[], eventTypes: [] as string[], existingPhotos: [] as string[],
+    videos: [] as string[],
     claimStatus: 'Unclaimed'
   });
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
+  const [partnerAccessTarget, setPartnerAccessTarget] = useState<PartnerAccessVenueTarget | null>(null);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -65,10 +70,13 @@ export default function ListingVenuesPage() {
           perPlateNonVeg: newVenue.nonVegPrice,
           amenities: JSON.stringify(newVenue.amenities),
           eventTypes: JSON.stringify(newVenue.eventTypes),
+          videos: newVenue.videos.map((v) => v.trim()).filter(Boolean),
           listingStatus: 'Published',
           claimStatus: newVenue.claimStatus,
-          vendorId: newVenue.claimStatus === 'Claimed' ? 'admin_claimed' : 'admin_import',
-          password: newVenue.password,
+          vendorId: newVenue.email.trim() && newVenue.password.trim()
+            ? (newVenue.claimStatus === 'Claimed' ? 'admin_claimed' : 'admin_import')
+            : 'admin_import',
+          password: newVenue.password.trim() || undefined,
           source: 'Admin Import'
       };
 
@@ -161,13 +169,13 @@ export default function ListingVenuesPage() {
   }, []);
 
   return (
-    <div className="p-8 max-w-[1600px] mx-auto space-y-8 font-pd">
-      <div className="flex justify-between items-center">
+    <div className="max-w-[1600px] mx-auto space-y-6 font-pd">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 font-sf tracking-tight mb-2">Listing Venues</h1>
-          <p className="text-slate-500">Discover, import, and manage venue listings across PartyDial.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 font-sf tracking-tight mb-1">Listing Venues</h1>
+          <p className="text-sm text-slate-500">Discover, import, and manage venue listings across PartyDial.</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2.5">
           <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 font-medium shadow-sm">
             <Download size={18} /> Export
           </button>
@@ -206,20 +214,25 @@ export default function ListingVenuesPage() {
           />
         </div>
         <div className="flex gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-          <select className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-sm focus:outline-none">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-sm focus:outline-none"
+          >
             <option>All Statuses</option>
             <option>Published</option>
             <option>Draft</option>
           </select>
-          <select className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-sm focus:outline-none">
+          <select
+            value={claimFilter}
+            onChange={(e) => setClaimFilter(e.target.value)}
+            className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 text-sm focus:outline-none"
+          >
             <option>All Claim States</option>
             <option>Unclaimed</option>
             <option>Claim Pending</option>
             <option>Claimed</option>
           </select>
-          <button className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 font-medium">
-            <Filter size={18} /> More Filters
-          </button>
         </div>
       </div>
 
@@ -237,22 +250,43 @@ export default function ListingVenuesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center">
-                      <div className="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin mb-3"></div>
-                      Loading realtime venue data...
-                    </div>
-                  </td>
-                </tr>
-              ) : venues.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
-                    No venues found in the database.
-                  </td>
-                </tr>
-              ) : venues.map((venue) => (
+              {(() => {
+                const filteredVenues = venues.filter((v) => {
+                  const q = searchTerm.toLowerCase().trim();
+                  const matchesQ =
+                    !q ||
+                    String(v.name || '').toLowerCase().includes(q) ||
+                    String(v.city || '').toLowerCase().includes(q) ||
+                    String(v.landmark || '').toLowerCase().includes(q);
+                  const matchesStatus = statusFilter === 'All Statuses' || v.listingStatus === statusFilter;
+                  const matchesClaim = claimFilter === 'All Claim States' || v.claimStatus === claimFilter;
+                  return matchesQ && matchesStatus && matchesClaim;
+                });
+
+                if (loading) {
+                  return (
+                    <tr>
+                      <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
+                        <div className="flex flex-col items-center justify-center">
+                          <div className="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+                          Loading realtime venue data...
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+
+                if (filteredVenues.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={5} className="px-6 py-12 text-center text-slate-500">
+                        No venues found matching your filters.
+                      </td>
+                    </tr>
+                  );
+                }
+
+                return filteredVenues.map((venue) => (
                 <tr key={venue.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-6 py-4">
                     <div className="font-semibold text-slate-900">{venue.name}</div>
@@ -281,23 +315,61 @@ export default function ListingVenuesPage() {
                       {venue.claimStatus}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-6 py-4 text-right space-x-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPartnerAccessTarget({
+                          id: venue.id,
+                          name: venue.name,
+                          city: venue.city,
+                          capacity: venue.capacity,
+                          ownerEmail: venue.contactEmail,
+                          ownerName: venue.ownerName,
+                          stage:
+                            venue.subscriptionPlan && venue.subscriptionPlan !== 'free' && venue.subscriptionPlan !== 'None'
+                              ? 'paid'
+                              : venue.contactEmail && venue.contactEmail !== 'admin@partydial.com'
+                                ? 'own'
+                                : 'partydial',
+                          currentPlanName: venue.subscriptionPlan,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-medium text-xs transition-colors"
+                    >
+                      <KeyRound size={12} />
+                      <span>
+                        {venue.contactEmail && venue.contactEmail !== 'admin@partydial.com'
+                          ? 'Update Access'
+                          : 'Give Partner Access'}
+                      </span>
+                    </button>
                     <button onClick={() => {
             setEditingVenueId(venue.id);
             setNewVenue({ 
-              name: venue.name || '', category: venue.type || 'Banquet Hall', city: venue.city || 'Haldwani', address: venue.location || '', phone: venue.contactNumber || '',
+              name: venue.name || '', category: venue.venueType || venue.type || venue.category || 'Banquet Hall', city: venue.city || 'Haldwani', address: venue.landmark || venue.address || venue.location || '', phone: venue.contactNumber || '',
               email: venue.contactEmail || '', password: '', description: venue.description || '', state: venue.state || '', pincode: venue.pincode || '', mapLink: venue.mapLink || '',
               capacity: venue.capacity ? venue.capacity.toString() : '', vegPrice: venue.perPlateVeg ? venue.perPlateVeg.toString() : '', nonVegPrice: venue.perPlateNonVeg ? venue.perPlateNonVeg.toString() : '',
               amenities: (() => { try { return JSON.parse(venue.amenities || '[]') } catch { return [] } })(),
               eventTypes: (() => { try { return JSON.parse(venue.eventTypes || '[]') } catch { return [] } })(),
               existingPhotos: (() => { try { return JSON.parse(venue.photos || '[]') } catch { return [] } })(),
+              videos: (() => {
+                try {
+                  if (!venue.packages) return [];
+                  const parsed = typeof venue.packages === 'string' ? JSON.parse(venue.packages) : venue.packages;
+                  return Array.isArray(parsed?.videos) ? parsed.videos : [];
+                } catch {
+                  return [];
+                }
+              })(),
               claimStatus: venue.claimStatus || 'Unclaimed'
             });
             setIsImportModalOpen(true);
           }} className="text-pd-red hover:text-red-700 font-medium text-sm">Edit</button>
                   </td>
                 </tr>
-              ))}
+                ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -347,7 +419,7 @@ export default function ListingVenuesPage() {
                     </div>
 
                     <div className="col-span-3 md:col-span-1">
-                      <label className="block text-sm font-semibold text-slate-700 mb-2">Business Email <span className="text-rose-500">*</span></label>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Partner Email (Optional — assign later)</label>
                       <input type="email" value={newVenue.email} onChange={(e) => setNewVenue({...newVenue, email: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 outline-none" />
                     </div>
                     <div className="col-span-3 md:col-span-1">
@@ -355,19 +427,59 @@ export default function ListingVenuesPage() {
                       <input type="text" value={newVenue.phone} onChange={(e) => setNewVenue({...newVenue, phone: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 outline-none" />
                     </div>
                     <div className="col-span-3 md:col-span-1">
-                      <label className="block text-sm font-semibold text-slate-700 mb-2">New Account Password <span className="text-rose-500">*</span></label>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Partner Password (Optional — auto-email if set)</label>
                       <input type="password" value={newVenue.password} onChange={(e) => setNewVenue({...newVenue, password: e.target.value})} placeholder="Create vendor password..." className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 outline-none" />
                     </div>
 
-                    <div className="col-span-3 md:col-span-1">
-                      <label className="block text-sm font-semibold text-slate-700 mb-2">Venue Category <span className="text-rose-500">*</span></label>
-                      <select value={newVenue.category} onChange={(e) => setNewVenue({...newVenue, category: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 outline-none">
-                        <option>Banquet Hall</option>
-                        <option>Resort</option>
-                        <option>Lawn</option>
-                        <option>Hotel</option>
-                        <option>Restaurant</option>
-                      </select>
+                    <div className="col-span-3">
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">
+                        Venue Categories (Select One or Multiple) <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          'Banquet Hall',
+                          'Resort',
+                          'Hotel',
+                          'Party Lawn',
+                          'Marriage Garden',
+                          'Farmhouse',
+                          'Rooftop Venue',
+                          'Restaurant',
+                          'Café',
+                          'Villa',
+                          'Club',
+                          'Lounge / Bar',
+                          'Conference Hall',
+                        ].map((cat) => {
+                          const selectedCats = String(newVenue.category || '')
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          const checked = selectedCats.some((c) => c.toLowerCase() === cat.toLowerCase());
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => {
+                                const next = checked
+                                  ? selectedCats.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+                                  : [...selectedCats, cat];
+                                setNewVenue({
+                                  ...newVenue,
+                                  category: next.length > 0 ? next.join(', ') : 'Banquet Hall',
+                                });
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                                checked
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="col-span-3 md:col-span-1">
@@ -448,10 +560,23 @@ export default function ListingVenuesPage() {
                         ))}
                       </div>
                     </div>
-                    <div className="col-span-3 md:col-span-1">
-                      <label className="block text-sm font-semibold text-slate-700 mb-3">Event Types Allowed</label>
-                      <div className="flex flex-col gap-2">
-                        {['Wedding', 'Pre-Wedding', 'Birthday Party', 'Corporate Event'].map((f, i) => (
+                    <div className="col-span-3 md:col-span-2">
+                      <label className="block text-sm font-semibold text-slate-700 mb-3">Event Types / Party Categories Hosted (Multiple)</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {[
+                          'Wedding Events',
+                          'Pre-Wedding Events',
+                          'Engagement Ceremony',
+                          'Birthday Party',
+                          'Anniversary Party',
+                          'Corporate Events',
+                          'Kitty Party',
+                          'Family Functions',
+                          'Social Gatherings',
+                          'Kids Parties',
+                          'Bachelor / Bachelorette Party',
+                          'Entertainment / Theme Parties',
+                        ].map((f, i) => (
                           <label key={i} className="flex items-center gap-2 cursor-pointer">
                             <input 
                               type="checkbox" 
@@ -465,7 +590,7 @@ export default function ListingVenuesPage() {
                               }}
                               className="w-4 h-4 text-rose-500 rounded border-slate-300 focus:ring-rose-500" 
                             />
-                            <span className="text-sm font-medium text-slate-700">{f}</span>
+                            <span className="text-xs font-medium text-slate-700">{f}</span>
                           </label>
                         ))}
                       </div>
@@ -537,6 +662,58 @@ export default function ListingVenuesPage() {
                           </div>
                         </div>
                       )}
+
+                      {/* YouTube Video Links (Optional) */}
+                      <div className="mt-8 pt-6 border-t border-slate-100">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                          <div>
+                            <h5 className="text-sm font-bold text-slate-900">YouTube Video Tour Links (Optional)</h5>
+                            <p className="text-xs text-slate-500 mt-0.5">Add YouTube watch, Shorts, or share links. The Videos section is only shown on the venue page when available.</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setNewVenue({ ...newVenue, videos: [...newVenue.videos, ''] })}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors shrink-0"
+                          >
+                            <Plus size={14} /> Add YouTube Link
+                          </button>
+                        </div>
+
+                        {newVenue.videos.length === 0 ? (
+                          <div className="p-5 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
+                            No YouTube videos added yet.
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            {newVenue.videos.map((vid, vIdx) => (
+                              <div key={vIdx} className="flex items-center gap-2.5">
+                                <div className="relative flex-1">
+                                  <Video size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                  <input
+                                    type="url"
+                                    value={vid}
+                                    onChange={(e) => {
+                                      const next = [...newVenue.videos];
+                                      next[vIdx] = e.target.value;
+                                      setNewVenue({ ...newVenue, videos: next });
+                                    }}
+                                    placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:bg-white focus:border-rose-400"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setNewVenue({ ...newVenue, videos: newVenue.videos.filter((_, i) => i !== vIdx) })}
+                                  className="p-2.5 bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white rounded-xl transition-colors"
+                                  title="Remove video link"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                   </div>
@@ -559,6 +736,18 @@ export default function ListingVenuesPage() {
           </div>
         </div>
       )}
+
+      {/* Grant Partner Login Access + Auto-Send Email Modal */}
+      <GrantPartnerAccessModal
+        venue={partnerAccessTarget}
+        onClose={() => setPartnerAccessTarget(null)}
+        onSuccess={(_updated, msg) => {
+          setToast({ message: msg, type: 'success' });
+          setTimeout(() => {
+            window.location.reload();
+          }, 1800);
+        }}
+      />
 
       {/* Toast Notification */}
       {toast && (

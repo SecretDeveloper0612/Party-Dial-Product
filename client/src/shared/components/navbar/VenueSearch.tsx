@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, X, Sparkles, MapPin } from 'lucide-react';
+import { Search, X, Building2, MapPin } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export interface SearchSuggestion {
@@ -92,9 +92,9 @@ export default function VenueSearch({
           onSearch(value);
           setIsOpen(false);
         }}
-        className="flex items-center w-full h-11 bg-[#F8F9FA] hover:bg-white border border-[#EAEAEA] rounded-full px-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.03)] focus-within:bg-white focus-within:border-[#e11d48] focus-within:ring-2 focus-within:ring-[#e11d48]/15 transition-all duration-200"
+        className="flex items-center w-full h-11 bg-[#F8F9FA] hover:bg-white border border-[#EAEAEA] rounded-full pl-3.5 pr-1.5 shadow-[0_2px_8px_rgba(0,0,0,0.03)] focus-within:bg-white focus-within:border-[#e11d48] focus-within:ring-2 focus-within:ring-[#e11d48]/15 transition-all duration-200"
       >
-        <Search size={18} className="text-[#777777] shrink-0 mr-2.5" />
+        <Search size={18} className="text-[#777777] shrink-0 mr-2" />
         <input
           type="text"
           value={value}
@@ -119,11 +119,18 @@ export default function VenueSearch({
               setActiveIndex(-1);
             }}
             aria-label="Clear search"
-            className="p-1 text-[#777777] hover:text-[#202124] rounded-full transition-colors shrink-0"
+            className="p-1 text-[#777777] hover:text-[#202124] rounded-full transition-colors shrink-0 mr-1"
           >
             <X size={15} />
           </button>
         )}
+        <button
+          type="submit"
+          aria-label="Search venues"
+          className="w-8 h-8 rounded-full bg-[#e11d48] hover:bg-[#be123c] text-white flex items-center justify-center shrink-0 transition-colors"
+        >
+          <Search size={14} aria-hidden="true" />
+        </button>
       </form>
 
       <AnimatePresence>
@@ -157,7 +164,7 @@ export default function VenueSearch({
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {item.type === 'category' ? (
-                      <Sparkles size={15} className="text-[#e11d48] shrink-0" />
+                      <Building2 size={15} className="text-[#e11d48] shrink-0" />
                     ) : (
                       <MapPin size={15} className="text-[#777777] shrink-0" />
                     )}

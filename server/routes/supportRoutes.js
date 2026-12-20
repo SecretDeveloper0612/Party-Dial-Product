@@ -1,13 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { Client, Databases, ID } = require('node-appwrite');
+const { ID, Query } = require('node-appwrite');
+const { databases, DATABASE_ID } = require('../config/appwrite');
 
-const client = new Client()
-    .setEndpoint('https://sgp.cloud.appwrite.io/v1')
-    .setProject(process.env.APPWRITE_PROJECT_ID || '69ae84bc001ca4edf8c2')
-    .setKey(process.env.APPWRITE_API_KEY || '');
-
-const databases = new Databases(client);
+const SUPPORT_COLLECTION_ID = process.env.APPWRITE_SUPPORT_COLLECTION_ID || 'support-tickets';
 
 // Create a new ticket
 router.post('/', async (req, res) => {
@@ -15,8 +11,8 @@ router.post('/', async (req, res) => {
         const { subject, category, description, vendorId } = req.body;
         
         const response = await databases.createDocument(
-            '69c2305e000ecd6d04c1', 
-            'support-tickets', 
+            DATABASE_ID, 
+            SUPPORT_COLLECTION_ID, 
             ID.unique(),
             {
                 subject,
@@ -38,13 +34,13 @@ router.post('/', async (req, res) => {
 // Get tickets for a vendor
 router.get('/vendor/:vendorId', async (req, res) => {
     try {
-        const { Query } = require('node-appwrite');
         const response = await databases.listDocuments(
-            '69c2305e000ecd6d04c1',
-            'support-tickets',
+            DATABASE_ID,
+            SUPPORT_COLLECTION_ID,
             [
                 Query.equal('vendorId', req.params.vendorId),
-                Query.orderDesc('$createdAt')
+                Query.orderDesc('$createdAt'),
+                Query.limit(500)
             ]
         );
         res.json({ status: 'success', data: response.documents });
@@ -57,11 +53,10 @@ router.get('/vendor/:vendorId', async (req, res) => {
 // Get all tickets (for admin)
 router.get('/all', async (req, res) => {
     try {
-        const { Query } = require('node-appwrite');
         const response = await databases.listDocuments(
-            '69c2305e000ecd6d04c1',
-            'support-tickets',
-            [Query.orderDesc('$createdAt')]
+            DATABASE_ID,
+            SUPPORT_COLLECTION_ID,
+            [Query.orderDesc('$createdAt'), Query.limit(500)]
         );
         res.json({ status: 'success', data: response.documents });
     } catch (error) {
@@ -75,8 +70,8 @@ router.patch('/:id/status', async (req, res) => {
     try {
         const { status } = req.body;
         const response = await databases.updateDocument(
-            '69c2305e000ecd6d04c1',
-            'support-tickets',
+            DATABASE_ID,
+            SUPPORT_COLLECTION_ID,
             req.params.id,
             { status }
         );

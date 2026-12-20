@@ -24,7 +24,7 @@ const BG_COLOR = '#0F172A'; // Slate-900
 /**
  * Base Email Template Wrapper
  */
-const getBaseTemplate = (content, previewText) => `
+const getBaseTemplate = (content, previewText, { showVendorLogin = true } = {}) => `
 <!DOCTYPE html>
 <html>
 <head>
@@ -61,9 +61,9 @@ const getBaseTemplate = (content, previewText) => `
             ${content}
         </div>
         <div class="footer">
-            <div style="margin-bottom: 25px;">
+            ${showVendorLogin ? `<div style="margin-bottom: 25px;">
                 <a href="https://partner.partydial.com/login" class="button" style="background-color: ${BG_COLOR} !important; color: white !important; margin-top: 0; font-size: 13px;">Vendor Login</a>
-            </div>
+            </div>` : ''}
             <p style="margin-bottom: 10px; color: #64748b;">&copy; ${new Date().getFullYear()} PARTYDIAL</p>
             <p style="margin-bottom: 5px; color: #64748b;">A Platform by Preet Tech</p>
             <p style="font-size: 10px; opacity: 0.8; color: #94a3b8;">All billing and operations managed exclusively by Preet Tech</p>
@@ -113,18 +113,17 @@ const sendEmail = async (to, subject, html, text, attachments = []) => {
 exports.sendWelcomeEmail = (to, name) => {
     const html = getBaseTemplate(`
         <h2>Welcome to the Party, ${name}! 🎊</h2>
-        <p>We're thrilled to have you join <strong>${APP_NAME}</strong>, the ultimate platform for venue discovery and event planning.</p>
-        <p>Your account has been created successfully. You can now start building your venue profile and showcase your amazing space to thousands of potential clients.</p>
+        <p>We're thrilled to have you join <strong>${APP_NAME}</strong>, your destination for discovering extraordinary venues, booking live parties, and planning unforgettable celebrations.</p>
         <div class="card">
-            <p><strong>Next Steps:</strong></p>
+            <p><strong>What you can do on PartyDial:</strong></p>
             <ul>
-                <li>Complete your venue profile</li>
-                <li>Upload high-quality photos</li>
-                <li>Add your menu and pricing</li>
+                <li>Discover verified venues &amp; get direct quotes</li>
+                <li>Book passes to live DJ nights, rooftop mixers &amp; house parties</li>
+                <li>Manage your tickets &amp; event inquiries in one place</li>
             </ul>
         </div>
-        <a href="https://partner.partydial.com/dashboard" class="button">Go to Dashboard</a>
-    `, "Welcome to PartyDial! Let's get started on showcasing your venue.");
+        <a href="https://www.partydial.com" class="button">Explore PartyDial</a>
+    `, "Welcome to PartyDial! Discover verified venues and live parties.", { showVendorLogin: false });
 
     return sendEmail(to, `Welcome to ${APP_NAME}! 🎊`, html, `Welcome to ${APP_NAME}, ${name}!`);
 };
@@ -233,96 +232,93 @@ exports.sendPasswordResetEmail = (to, resetLink) => {
         <p>Click the button below to choose a new password. This link will expire in 1 hour.</p>
         <a href="${resetLink}" class="button">Reset Password</a>
         <p>If you didn't request this, you can safely ignore this email.</p>
-    `, "Use this link to reset your PartyDial password.");
+    `, "Use this link to reset your PartyDial password.", { showVendorLogin: false });
 
     return sendEmail(to, "Password Reset Request", html, "Reset your password.");
 };
 
 /**
- * 6. Payment Successful + Detailed Invoice
+ * 6. Payment Successful Confirmation (Tax invoices are shared manually)
  */
-exports.sendPaymentConfirmationEmail = (to, name, planName, amount, invoiceInfo = null, attachments = []) => {
+exports.sendPaymentConfirmationEmail = (to, name, planName, amount, invoiceInfo = null) => {
     const isDetailed = !!invoiceInfo;
     const inv = invoiceInfo || {};
     const billing = inv.billingDetails || {};
     const addons = inv.addons || [];
     const discount = inv.discount || 0;
     const basePrice = inv.basePrice || amount;
-    
+    const referenceId = inv.paymentId || inv.invoiceNumber || 'PAID';
+    const paymentDate = inv.date || new Date().toLocaleDateString('en-IN');
+
     const html = getBaseTemplate(`
-        <div style="text-align: center; margin-bottom: 30px;">
-           <h2 style="margin: 0;">Payment Successful! 🎉</h2>
-           <p style="color: #64748b; font-size: 14px;">Thank you for your purchase, ${name}</p>
+        <div style="text-align: center; margin-bottom: 24px;">
+           <h2 style="margin: 0; color: #0f172a; font-size: 22px; font-weight: 600;">Payment Successful</h2>
+           <p style="color: #64748b; font-size: 14px; margin-top: 6px;">Thank you for your subscription, ${name}</p>
         </div>
 
         ${isDetailed ? `
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 25px; margin-bottom: 30px;">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 22px;">
            <table width="100%" cellpadding="0" cellspacing="0">
               <tr>
-                 <td width="50%" align="left">
-                    <p style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #94a3b8; margin-bottom: 5px;">Billed To</p>
-                    <p style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0;">${billing.name || name}</p>
-                    <p style="font-size: 11px; color: #64748b; margin: 2px 0;">${billing.address || '—'}</p>
-                    <p style="font-size: 11px; color: #64748b; margin: 2px 0;">${billing.city || ''}, ${billing.state || ''} - ${billing.pincode || ''}</p>
-                    ${billing.gstNumber ? `<p style="font-size: 11px; font-weight: 700; color: #1e293b; margin-top: 5px;">GST: ${billing.gstNumber}</p>` : ''}
+                 <td width="55%" align="left" valign="top">
+                    <p style="font-size: 11px; font-weight: 600; text-transform: uppercase; color: #64748b; margin: 0 0 6px;">Partner Details</p>
+                    <p style="font-size: 13px; font-weight: 600; color: #0f172a; margin: 0;">${billing.businessName || billing.name || name}</p>
+                    ${billing.address ? `<p style="font-size: 12px; color: #475569; margin: 3px 0 0;">${billing.address}</p>` : ''}
+                    ${(billing.city || billing.state || billing.pincode) ? `<p style="font-size: 12px; color: #475569; margin: 2px 0 0;">${[billing.city, billing.state, billing.pincode].filter(Boolean).join(', ')}</p>` : ''}
+                    ${billing.gstNumber ? `<p style="font-size: 12px; font-weight: 600; color: #0f172a; margin: 6px 0 0;">GSTIN: ${billing.gstNumber}</p>` : ''}
                  </td>
-                 <td width="50%" align="right" valign="top">
-                    <p style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #94a3b8; margin-bottom: 5px;">Invoice Details</p>
-                    <p style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0;">#${inv.invoiceNumber}</p>
-                    <p style="font-size: 11px; color: #64748b; margin: 2px 0;">${inv.date} at ${new Date().toLocaleTimeString()}</p>
-                    <p style="font-size: 11px; color: #166534; font-weight: 700; margin-top: 5px;">Status: Paid</p>
+                 <td width="45%" align="right" valign="top">
+                    <p style="font-size: 11px; font-weight: 600; text-transform: uppercase; color: #64748b; margin: 0 0 6px;">Payment Summary</p>
+                    <p style="font-size: 12px; font-weight: 600; color: #0f172a; margin: 0;">Ref: ${referenceId}</p>
+                    <p style="font-size: 12px; color: #475569; margin: 3px 0 0;">${paymentDate}</p>
+                    <p style="font-size: 12px; color: #059669; font-weight: 600; margin: 6px 0 0;">Status: Paid</p>
                  </td>
               </tr>
            </table>
         </div>
 
-        <div style="margin-bottom: 20px;">
+        <div style="margin-bottom: 18px;">
            <table width="100%" cellpadding="10" cellspacing="0" style="border-collapse: collapse;">
               <thead>
-                 <tr style="border-bottom: 2px solid #e2e8f0;">
-                    <th align="left" style="font-size: 11px; text-transform: uppercase; color: #94a3b8;">Description</th>
-                    <th align="right" style="font-size: 11px; text-transform: uppercase; color: #94a3b8;">Amount</th>
+                 <tr style="border-bottom: 1px solid #e2e8f0;">
+                    <th align="left" style="font-size: 11px; text-transform: uppercase; color: #64748b;">Description</th>
+                    <th align="right" style="font-size: 11px; text-transform: uppercase; color: #64748b;">Amount</th>
                  </tr>
               </thead>
               <tbody>
                  <tr style="border-bottom: 1px solid #f1f5f9;">
                     <td align="left">
-                       <p style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0;">${planName}</p>
-                       <p style="font-size: 10px; color: #64748b; margin: 2px 0;">Annual Membership Plan</p>
+                       <p style="font-size: 13px; font-weight: 600; color: #0f172a; margin: 0;">${planName}</p>
+                       <p style="font-size: 11px; color: #64748b; margin: 2px 0 0;">Partner Membership Plan</p>
                     </td>
-                    <td align="right" style="font-size: 13px; font-weight: 700; color: #1e293b;">₹${basePrice.toLocaleString()}</td>
+                    <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a;">₹${Number(basePrice).toLocaleString('en-IN')}</td>
                  </tr>
                  ${addons.map(addon => `
                  <tr style="border-bottom: 1px solid #f1f5f9;">
                     <td align="left">
-                       <p style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0;">${addon.name}</p>
-                       <p style="font-size: 10px; color: #64748b; margin: 2px 0;">Service Add-on</p>
+                       <p style="font-size: 13px; font-weight: 600; color: #0f172a; margin: 0;">${addon.name}</p>
+                       <p style="font-size: 11px; color: #64748b; margin: 2px 0 0;">Service Add-on</p>
                     </td>
-                    <td align="right" style="font-size: 13px; font-weight: 700; color: #1e293b;">₹${addon.price.toLocaleString()}</td>
+                    <td align="right" style="font-size: 13px; font-weight: 600; color: #0f172a;">₹${Number(addon.price || 0).toLocaleString('en-IN')}</td>
                  </tr>
                  `).join('')}
                  ${discount > 0 ? `
                  <tr style="border-bottom: 1px solid #f1f5f9;">
                     <td align="left">
-                       <p style="font-size: 13px; font-weight: 700; color: #e11d48; margin: 0;">Special Discount</p>
-                       <p style="font-size: 10px; color: #64748b; margin: 2px 0;">Applied Coupon/Quotation Discount</p>
+                       <p style="font-size: 13px; font-weight: 600; color: #059669; margin: 0;">Discount Applied</p>
                     </td>
-                    <td align="right" style="font-size: 13px; font-weight: 700; color: #e11d48;">-₹${discount.toLocaleString()}</td>
+                    <td align="right" style="font-size: 13px; font-weight: 600; color: #059669;">-₹${Number(discount).toLocaleString('en-IN')}</td>
                  </tr>
                  ` : ''}
               </tbody>
            </table>
         </div>
 
-        <div style="background: #ffffff; border-top: 2px solid ${BRAND_COLOR}; padding-top: 15px;">
+        <div style="border-top: 2px solid ${BRAND_COLOR}; padding-top: 14px;">
            <table width="100%">
               <tr>
-                 <td align="right" style="font-size: 13px; color: #64748b;">Subtotal (Incl. GST):</td>
-                 <td width="100" align="right" style="font-size: 13px; font-weight: 700; color: #1e293b;">₹${Number(basePrice + addons.reduce((s, a) => s + a.price, 0)).toLocaleString()}</td>
-              </tr>
-              <tr>
-                 <td align="right" style="font-size: 16px; font-weight: 800; color: #1e293b; padding-top: 10px;">Total Paid:</td>
-                 <td width="100" align="right" style="font-size: 18px; font-weight: 800; color: ${BRAND_COLOR}; padding-top: 10px;">₹${Number(amount).toLocaleString()}</td>
+                 <td align="right" style="font-size: 15px; font-weight: 700; color: #0f172a;">Total Paid (GST Included):</td>
+                 <td width="130" align="right" style="font-size: 18px; font-weight: 700; color: ${BRAND_COLOR};">₹${Number(amount).toLocaleString('en-IN')}</td>
               </tr>
            </table>
         </div>
@@ -330,18 +326,20 @@ exports.sendPaymentConfirmationEmail = (to, name, planName, amount, invoiceInfo 
         <div class="card">
             <p><strong>Order Details:</strong></p>
             <p>Plan: <span class="highlight">${planName}</span></p>
-            <p>Amount: <span class="highlight">₹${amount}</span></p>
-            <p>Date: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}</p>
+            <p>Amount Paid: <span class="highlight">₹${Number(amount).toLocaleString('en-IN')}</span></p>
+            <p>Date: ${paymentDate}</p>
         </div>
-        <p>Your subscription is now active. You can now access all premium features of ${planName}.</p>
+        <p>Your subscription is now active. You can access all features of ${planName}.</p>
         `}
-        <div style="text-align: center; margin-top: 30px;">
-           <p style="color: #64748b; font-size: 12px; margin-bottom: 20px;">This is a system-generated invoice for your subscription to PartyDial.</p>
+        <div style="text-align: center; margin-top: 26px;">
+           <p style="color: #64748b; font-size: 12px; margin-bottom: 18px;">
+             Your membership is now active. GST tax invoices are shared manually by our billing team on request.
+           </p>
            <a href="https://partner.partydial.com/dashboard" class="button" style="color: white !important;">Open Partner Dashboard</a>
         </div>
-    `, `Invoice for ₹${amount} - ${planName} generated successfully.`);
+    `, `Payment confirmation for ₹${Number(amount).toLocaleString('en-IN')} - ${planName}`);
 
-    return sendEmail(to, `Tax Invoice: #${inv.invoiceNumber || 'Payment'} - ${planName} 🧾`, html, `Your payment for ${planName} was successful. Please find the attached PDF invoice for your records.`, attachments);
+    return sendEmail(to, `Payment Confirmed: ${planName} - PartyDial`, html, `Your payment of INR ${Number(amount).toLocaleString('en-IN')} for ${planName} was successful. GST tax invoices are shared manually on request.`);
 };
 
 /**
@@ -449,41 +447,86 @@ exports.sendBulkLeadNotificationEmail = (to, venueName, count) => {
 /**
  * 11. Membership Quotation/Proposal
  */
-exports.sendQuotationEmail = (to, venueName, planName, amount, checkoutLink, attachments = []) => {
+exports.sendQuotationEmail = (to, venueName, planName, amount, checkoutLink, detailsOrAttachments = {}) => {
+    const details = Array.isArray(detailsOrAttachments) ? {} : (detailsOrAttachments || {});
+    const durationMap = {
+        quarterly: 'Quarterly (3 Months)',
+        halfYearly: 'Half-Yearly (6 Months)',
+        annually: 'Annual (12 Months)'
+    };
+    const durationLabel = durationMap[details.billingDuration] || 'Membership Plan';
+    const quoteNo = details.quoteNo || '';
+    const recipientGreeting = details.ownerName ? `${details.ownerName} (${venueName})` : venueName;
+    const baseAmount = Number(details.baseAmount || 0);
+    const discountAmount = Number(details.discountAmount || 0);
+    const addonsList = Array.isArray(details.addons) ? details.addons : [];
+    const safeCheckoutLink = checkoutLink || 'https://partner.partydial.com/checkout';
+    const dateLabel = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    const addonsHtml = addonsList.map((a) => `
+        <tr>
+            <td style="padding: 8px 0; font-size: 13px; color: #475569; border-bottom: 1px solid #e2e8f0;">Add-on: ${a.name}</td>
+            <td align="right" style="padding: 8px 0; font-size: 13px; font-weight: 600; color: #1e293b; border-bottom: 1px solid #e2e8f0;">₹${Number(a.price || 0).toLocaleString('en-IN')}</td>
+        </tr>
+    `).join('');
+
     const html = getBaseTemplate(`
-        <div style="text-align: center; margin-bottom: 30px;">
-           <h2 style="margin: 0; color: #1e293b;">Executive Membership Proposal 📈</h2>
-           <p style="color: #64748b; font-size: 14px; margin-top: 5px;">Prepared for ${venueName}</p>
+        <div style="text-align: center; margin-bottom: 24px;">
+           <h2 style="margin: 0; color: #0f172a; font-size: 22px; font-weight: 600;">Membership Proposal</h2>
+           <p style="color: #64748b; font-size: 13px; margin: 6px 0 0;">Prepared for ${venueName}${details.city ? ` • ${details.city}` : ''}</p>
         </div>
 
-        <p>Hi ${venueName},</p>
-        <p>We are excited to share our specialized growth proposal for your venue. Based on our latest analysis, the <strong>${planName}</strong> is perfectly suited to maximize your lead generation on PartyDial.</p>
+        <p style="margin: 0 0 12px; color: #334155; font-size: 14px; line-height: 1.6;">Hi ${recipientGreeting},</p>
+        <p style="margin: 0 0 20px; color: #475569; font-size: 14px; line-height: 1.6;">
+           Thank you for connecting with PartyDial. Here is your tailored membership quotation designed to maximize direct client inquiries and bookings for your venue.
+        </p>
 
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 25px; margin: 25px 0;">
-           <p style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: #94a3b8; margin-bottom: 10px;">Investment Summary</p>
-           <table width="100%">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 20px; margin-bottom: 18px;">
+           <table width="100%" cellpadding="0" cellspacing="0">
+              ${quoteNo ? `<tr><td style="font-size: 12px; color: #64748b; padding: 3px 0;">Quotation No</td><td align="right" style="font-size: 12px; font-weight: 600; color: #0f172a;">${quoteNo}</td></tr>` : ''}
+              <tr><td style="font-size: 12px; color: #64748b; padding: 3px 0;">Issue Date</td><td align="right" style="font-size: 12px; font-weight: 600; color: #0f172a;">${dateLabel}</td></tr>
+              <tr><td style="font-size: 12px; color: #64748b; padding: 3px 0;">Billing Cycle</td><td align="right" style="font-size: 12px; font-weight: 600; color: #0f172a;">${durationLabel}</td></tr>
+              ${details.gstNumber ? `<tr><td style="font-size: 12px; color: #64748b; padding: 3px 0;">Partner GSTIN</td><td align="right" style="font-size: 12px; font-weight: 600; color: #0f172a;">${details.gstNumber}</td></tr>` : ''}
+           </table>
+        </div>
+
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 22px;">
+           <p style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin: 0 0 12px;">Investment Summary</p>
+           <table width="100%" cellpadding="0" cellspacing="0">
               <tr>
-                 <td style="font-size: 15px; font-weight: 700; color: #1e293b;">${planName}</td>
-                 <td align="right" style="font-size: 18px; font-weight: 800; color: ${BRAND_COLOR};">₹${Number(amount).toLocaleString()}</td>
+                 <td style="padding: 8px 0; font-size: 14px; font-weight: 600; color: #0f172a; border-bottom: 1px solid #e2e8f0;">${planName}</td>
+                 <td align="right" style="padding: 8px 0; font-size: 14px; font-weight: 600; color: #0f172a; border-bottom: 1px solid #e2e8f0;">₹${(baseAmount > 0 ? baseAmount : Number(amount)).toLocaleString('en-IN')}</td>
+              </tr>
+              ${addonsHtml}
+              ${discountAmount > 0 ? `
+              <tr>
+                 <td style="padding: 8px 0; font-size: 13px; color: #059669; border-bottom: 1px solid #e2e8f0;">Special Discount</td>
+                 <td align="right" style="padding: 8px 0; font-size: 13px; font-weight: 600; color: #059669; border-bottom: 1px solid #e2e8f0;">-₹${discountAmount.toLocaleString('en-IN')}</td>
+              </tr>` : ''}
+              <tr>
+                 <td style="padding: 12px 0 0; font-size: 15px; font-weight: 700; color: #0f172a;">Total Payable (GST Included)</td>
+                 <td align="right" style="padding: 12px 0 0; font-size: 18px; font-weight: 700; color: ${BRAND_COLOR};">₹${Number(amount).toLocaleString('en-IN')}</td>
               </tr>
            </table>
-           <p style="font-size: 11px; color: #64748b; margin-top: 10px; line-height: 1.4;">This proposal includes full visibility in your city, direct WhatsApp leads, and a priority placement badge for 1 year.</p>
+           <p style="font-size: 12px; color: #64748b; margin: 14px 0 0; line-height: 1.5;">
+              Includes priority search placement in your city, matched lead set distribution, WhatsApp &amp; phone lead notifications, and Partner Dashboard access.
+           </p>
         </div>
 
-        <div style="text-align: center; margin-top: 35px;">
-           <a href="${checkoutLink}" class="button" style="padding: 18px 35px !important; border-radius: 14px !important; font-size: 13px !important; letter-spacing: 0.5px !important; color: white !important;">
+        <div style="text-align: center; margin: 28px 0 18px;">
+           <a href="${safeCheckoutLink}" class="button" style="padding: 15px 32px !important; border-radius: 12px !important; font-size: 14px !important; font-weight: 600 !important; color: white !important; text-decoration: none;">
               Activate Membership Now
            </a>
-           <p style="font-size: 10px; color: #94a3b8; margin-top: 15px;">Secure checkout processed via Razorpay</p>
+           <p style="font-size: 11px; color: #94a3b8; margin: 12px 0 4px;">Secure checkout powered by Razorpay • Valid for 15 days</p>
+           <p style="font-size: 11px; color: #94a3b8; word-break: break-all; margin: 0;">Direct link: ${safeCheckoutLink}</p>
         </div>
 
-        <div style="border-top: 1px solid #f1f5f9; margin-top: 40px; padding-top: 30px; text-align: center;">
-           <p style="font-size: 12px; color: #64748b;">A detailed breakdown has also been generated in your official PDF dossier.</p>
-           <p style="font-size: 12px; color: #64748b; font-weight: 700; margin-top: 5px;">Let's grow your business together!</p>
+        <div style="border-top: 1px solid #f1f5f9; margin-top: 24px; padding-top: 18px; text-align: center;">
+           <p style="font-size: 12px; color: #64748b; margin: 0;">Need assistance? Reply to this email or contact support@partydial.com.</p>
         </div>
-    `, `Specialized Growth Proposal for ${venueName}.`);
+    `, `Membership Proposal for ${venueName}`);
 
-    return sendEmail(to, `Exclusive Growth Proposal: ${venueName} x PartyDial 🎊`, html, `Proposal for ${planName} membership.`, attachments);
+    return sendEmail(to, `Membership Proposal: ${venueName} - PartyDial`, html, `Proposal for ${planName} (Total: INR ${Number(amount).toLocaleString('en-IN')}). Activate here: ${safeCheckoutLink}`);
 };
 
 /**
@@ -519,7 +562,7 @@ exports.sendClientQuotationEmail = (to, data, attachments = []) => {
         <!-- Content -->
         <div style="padding: 40px 35px;">
             <h2 style="color: #1e293b; font-size: 20px; margin: 0 0 8px;">Dear ${clientName},</h2>
-            <p style="color: #64748b; font-size: 14px; margin: 0 0 30px; line-height: 1.6;">Thank you for your interest! Please find below your personalized event proposal. The full PDF quotation is also attached to this email for your records.</p>
+            <p style="color: #64748b; font-size: 14px; margin: 0 0 30px; line-height: 1.6;">Thank you for your interest! Please find below your personalized event proposal and cost breakdown for your upcoming event.</p>
 
             <!-- Event Details -->
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 25px;">
@@ -598,4 +641,134 @@ exports.sendSubscriptionActivatedEmail = (to, name, planName, expiryDate) => {
     `, 'Your PartyDial subscription has been activated!');
     
     return sendEmail(to, 'Your Subscription is Active!', html);
+};
+
+/**
+ * 9. Party Booking Confirmation, Receipt & Genuine QR Ticket Passes
+ */
+exports.sendPartyTicketEmail = (to, booking, attachments = []) => {
+    const tickets = Array.isArray(booking.tickets) ? booking.tickets : [];
+    const items = Array.isArray(booking.items) ? booking.items : [];
+
+    const ticketsHtml = tickets
+        .map(
+            (t, idx) => `
+            <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 16px; margin-bottom: 14px; text-align: center;">
+                <p style="margin: 0 0 6px; font-size: 11px; font-weight: 800; color: #e11d48; text-transform: uppercase;">Pass ${idx + 1} of ${tickets.length} • ${t.tierName}</p>
+                <img src="cid:ticket-qr-${idx}" alt="QR Code for ${t.ticketId}" width="160" height="160" style="display: block; margin: 10px auto; border-radius: 8px; background: #ffffff; padding: 6px; border: 1px solid #e2e8f0;" />
+                <p style="margin: 6px 0 0; font-family: monospace; font-size: 12px; font-weight: 700; color: #0f172a;">${t.ticketId}</p>
+            </div>
+        `
+        )
+        .join('');
+
+    const html = getBaseTemplate(
+        `
+        <div style="text-align: center; margin-bottom: 24px;">
+            <span class="status-badge status-success">${booking.totalPaid === 0 ? 'RSVP Confirmed' : 'Payment Successful'}</span>
+            <h2 style="margin: 12px 0 6px; color: #0f172a;">Your Party Pass &amp; Receipt</h2>
+            <p style="color: #64748b; font-size: 14px; margin: 0;">Booking ID: <strong>${booking.bookingCode}</strong></p>
+        </div>
+
+        <div class="card">
+            <p style="margin: 0 0 6px; font-size: 16px; font-weight: 800; color: #0f172a;">${booking.partyTitle}</p>
+            <p style="margin: 0 0 6px; font-size: 13px; color: #475569;"><strong>Date &amp; Time:</strong> ${booking.partyDateLabel} • ${booking.partyTimeLabel}</p>
+            <p style="margin: 0 0 6px; font-size: 13px; color: #475569;"><strong>Host:</strong> ${booking.hostName}</p>
+            <p style="margin: 0; font-size: 13px; color: #047857;"><strong>Unlocked Venue Address:</strong> ${booking.revealedAddress}</p>
+        </div>
+
+        <h3 style="font-size: 14px; color: #0f172a; margin: 22px 0 10px;">Your Gate Entry QR Passes</h3>
+        ${ticketsHtml}
+
+        <div class="card" style="background: #ffffff;">
+            <p style="margin: 0 0 10px; font-size: 13px; font-weight: 800; color: #0f172a; text-transform: uppercase;">Payment Receipt</p>
+            <p style="margin: 0 0 6px; font-size: 12px; color: #64748b;">Receipt No: <strong>${booking.receiptNumber || booking.bookingCode}</strong> • Txn: <strong>${booking.transactionId || 'FREE_RSVP'}</strong></p>
+            <table width="100%" cellpadding="6" cellspacing="0" style="border-collapse: collapse; font-size: 13px; margin-top: 8px;">
+                ${items
+                    .map(
+                        (item) => `
+                    <tr style="border-bottom: 1px solid #f1f5f9;">
+                        <td align="left" style="color: #334155;">${item.qty} × ${item.tierName}</td>
+                        <td align="right" style="font-weight: 700; color: #0f172a;">${item.unitPrice === 0 ? 'FREE' : `₹${(item.qty * item.unitPrice).toLocaleString('en-IN')}`}</td>
+                    </tr>`
+                    )
+                    .join('')}
+                <tr>
+                    <td align="left" style="color: #64748b;">Tax (18% GST)</td>
+                    <td align="right" style="color: #334155;">₹${Number(booking.gstAmount || 0).toLocaleString('en-IN')}</td>
+                </tr>
+                ${Number(booking.discountAmount || 0) > 0 ? `
+                <tr>
+                    <td align="left" style="color: #e11d48;">Promo Discount</td>
+                    <td align="right" style="color: #e11d48; font-weight: 700;">-₹${Number(booking.discountAmount).toLocaleString('en-IN')}</td>
+                </tr>` : ''}
+                <tr style="border-top: 2px solid #e2e8f0;">
+                    <td align="left" style="font-size: 15px; font-weight: 800; color: #0f172a; padding-top: 10px;">Total Paid</td>
+                    <td align="right" style="font-size: 16px; font-weight: 800; color: #e11d48; padding-top: 10px;">${booking.totalPaid === 0 ? 'FREE' : `₹${Number(booking.totalPaid).toLocaleString('en-IN')}`}</td>
+                </tr>
+            </table>
+        </div>
+
+        <p style="font-size: 12px; color: #64748b; text-align: center;">Your PDF ticket &amp; receipt is attached to this email.</p>
+    `,
+        `Your PartyDial ticket & receipt for ${booking.partyTitle} (${booking.bookingCode})`,
+        { showVendorLogin: false }
+    );
+
+    return sendEmail(
+        to,
+        `Your Party Pass & Receipt: ${booking.partyTitle} (${booking.bookingCode})`,
+        html,
+        `Booking confirmed (${booking.bookingCode}) for ${booking.partyTitle}. Attached is your PDF ticket and payment receipt.`,
+        attachments
+    );
+};
+
+/**
+ * 8. Partner Venue Handover & Login Credentials Email (Admin -> Partner)
+ */
+exports.sendPartnerVenueCredentialsEmail = (
+    to,
+    ownerName,
+    venueName,
+    loginEmail,
+    password,
+    loginUrl = 'https://partner.partydial.com/login',
+    planLabel = ''
+) => {
+    const recipientName = ownerName || venueName || 'Partner';
+    const planBlock = planLabel
+        ? `<p style="margin: 8px 0 0; font-size: 13px; color: #047857; font-weight: 700;">Active Plan: ${planLabel}</p>`
+        : `<p style="margin: 8px 0 0; font-size: 13px; color: #475569;">Access Level: Venue Owner Portal Access</p>`;
+
+    const html = getBaseTemplate(`
+        <h2>Welcome to ${APP_NAME} Partner Portal!</h2>
+        <p>Hi <strong>${recipientName}</strong>,</p>
+        <p>Your venue listing <strong>${venueName}</strong> is now live on ${APP_NAME} and partner dashboard access has been assigned to your email account.</p>
+
+        <div class="card" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin: 20px 0;">
+            <p style="margin: 0 0 10px; font-weight: 700; color: #e11d48; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em;">
+                Partner Portal Login Details
+            </p>
+            <p style="margin: 6px 0; font-size: 14px;"><strong>Login ID (Email):</strong> ${loginEmail}</p>
+            <p style="margin: 6px 0; font-size: 14px;"><strong>Password:</strong> <code style="background: #ffffff; border: 1px solid #cbd5e1; padding: 3px 8px; border-radius: 6px; font-weight: 700; color: #0f172a;">${password}</code></p>
+            ${planBlock}
+        </div>
+
+        <p style="font-size: 14px; color: #334155;">Sign in to manage your photos, pricing, event inquiries, and subscription plan anytime:</p>
+        <a href="${loginUrl}" class="button" style="display: inline-block; margin: 12px 0; padding: 12px 24px; background: #e11d48; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 700;">
+            Login to Partner Portal
+        </a>
+
+        <p style="margin-top: 24px; font-size: 12px; color: #64748b;">
+            For security, please update your password from your account settings after your first login.
+        </p>
+    `, `Your PartyDial Partner access for ${venueName} is ready.`);
+
+    return sendEmail(
+        to,
+        `Your PartyDial Partner Access for ${venueName}`,
+        html,
+        `Hi ${recipientName}, your venue "${venueName}" is assigned to your PartyDial Partner account. Login at ${loginUrl} with ID: ${loginEmail} and Password: ${password}`
+    );
 };

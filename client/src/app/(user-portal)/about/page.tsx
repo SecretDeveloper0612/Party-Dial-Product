@@ -1,6 +1,28 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { Building2, Users, ShieldCheck, HeartHandshake, ArrowRight, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
+import { getSiteUrl } from '@/config/seo-data';
+import { buildUttarakhandPageKeywords, clampSeoText } from '@/shared/utils/seo-utils';
+
+const siteUrl = getSiteUrl();
+
+export const metadata: Metadata = {
+  title: clampSeoText('About PartyDial - Uttarakhand Venue Marketplace', 60),
+  description: clampSeoText(
+    'Learn how PartyDial connects families and corporate planners with verified banquet halls, wedding venues & party hosts across Uttarakhand.',
+    155
+  ),
+  keywords: buildUttarakhandPageKeywords('about partydial uttarakhand', [
+    'PartyDial marketplace',
+    'Preet Tech OPC Private Limited',
+    'Haldwani venue booking platform',
+    'verified banquet discovery India',
+    'zero brokerage venue platform',
+    'event hospitality Uttarakhand',
+  ]),
+  alternates: { canonical: `${siteUrl}/about` },
+};
 
 export default function AboutUsPage() {
   return (

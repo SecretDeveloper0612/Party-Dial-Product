@@ -36,7 +36,6 @@ import {
   PartyPopper,
   Heart,
   Wine,
-  Sparkles,
   Baby,
   Gem,
   UsersRound,
@@ -74,7 +73,7 @@ const eventCategories = [
   { name:"Weddings", icon: <Heart size={28} />, accent:"#8B5CF6", bg:"from-violet-500/20 to-purple-500/5", demand:"3.1K+ monthly"},
   { name:"Corporate", icon: <Building2 size={28} />, accent:"#3B82F6", bg:"from-blue-500/20 to-sky-500/5", demand:"1.8K+ monthly"},
   { name:"Anniversaries", icon: <Wine size={28} />, accent:"#F59E0B", bg:"from-amber-500/20 to-yellow-500/5", demand:"900+ monthly"},
-  { name:"Pre-Wedding", icon: <Sparkles size={28} />, accent:"#EC4899", bg:"from-pink-500/20 to-rose-500/5", demand:"1.2K+ monthly"},
+  { name:"Pre-Wedding", icon: <CalendarCheck size={28} />, accent:"#EC4899", bg:"from-pink-500/20 to-rose-500/5", demand:"1.2K+ monthly"},
   { name:"Kitty Party", icon: <UsersRound size={28} />, accent:"#10B981", bg:"from-emerald-500/20 to-teal-500/5", demand:"700+ monthly"},
   { name:"Baby Shower", icon: <Baby size={28} />, accent:"#F97316", bg:"from-orange-500/20 to-amber-500/5", demand:"600+ monthly"},
   { name:"Engagement", icon: <Gem size={28} />, accent:"#06B6D4", bg:"from-cyan-500/20 to-blue-500/5", demand:"1.0K+ monthly"}
@@ -630,7 +629,7 @@ const GrowthJourneySection = () => {
           <h3 className="text-[22px] md:text-3xl font-semibold font-sf text-slate-900 mb-3 md:mb-4 leading-tight">Ready to Put Your Venue in Front of More Customers?</h3>
           <p className="text-slate-600 text-[13px] md:text-base mb-6 md:mb-8 px-2 md:px-0 leading-relaxed">Join PartyDial and start building your digital presence, receiving enquiries, and creating new booking opportunities.</p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 md:gap-4 mb-6">
-            <Link href="/register" className="w-full sm:w-auto">
+            <Link href="/free-listing" className="w-full sm:w-auto">
               <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} className="w-full sm:w-auto px-4 md:px-8 py-3.5 md:py-4 bg-[#F43F5E] hover:bg-[#e11d48] text-white rounded-2xl font-semibold font-pd text-[13px] md:text-sm shadow-xl shadow-[#F43F5E]/30 flex items-center justify-center transition-all whitespace-nowrap">
                 Become a PartyDial Partner →
               </motion.button>
@@ -2617,7 +2616,7 @@ export default function PartnerLandingPage() {
          exit={{ y: 100, opacity: 0 }}
          className="fixed bottom-0 left-0 right-0 p-3 z-50 lg:hidden pointer-events-none"
         >
-         <Link href="/signup"className="w-full block text-center py-4 bg-pd-red text-white text-sm rounded-xl shadow-2xl pointer-events-auto">
+         <Link href="/free-listing" className="w-full block text-center py-4 bg-pd-red text-white text-sm rounded-xl shadow-2xl pointer-events-auto">
            LIST YOUR VENUE
          </Link>
         </motion.div>

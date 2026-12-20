@@ -23,9 +23,18 @@ import {
   Mail,
   Save,
   Layers,
-  Snowflake, Car, Zap, Home, Sun, Utensils, ChefHat, Music, Sparkles, UserCircle, Shield, Wifi, Cake, Heart, Camera, Gift, Briefcase, Coffee, Users, PartyPopper, Smile, GlassWater, Baby, Gem, Ticket
+  Crown,
+  Calendar,
+  KeyRound,
+  Video,
+  X,
+  Snowflake, Car, Zap, Home, Sun, Utensils, ChefHat, Music, UserCircle, Shield, Wifi, Cake, Heart, Camera, Gift, Briefcase, Coffee, Users, PartyPopper, Smile, GlassWater, Baby, Gem, Ticket
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isBelow100PlanString, PARTYDIAL_PLANS } from "@/lib/plansCatalog";
+import GrantPartnerAccessModal, { PartnerAccessVenueTarget } from "@/components/GrantPartnerAccessModal";
+
+export type VenueStage = "partydial" | "own" | "paid";
 
 // Shape of a venue document coming from Appwrite via the server
 interface LiveVenue {
@@ -40,6 +49,7 @@ interface LiveVenue {
   subscriptionExpiry?: string | null;
   isExpired: boolean;
   hasActivePlan: boolean;
+  stage: VenueStage;
   isVerified: boolean;
   status: string;
   totalLeads: number;
@@ -49,6 +59,23 @@ interface LiveVenue {
   logo?: string | null;
   raw: any;
 }
+
+const venueCategoriesList = [
+  "Banquet Hall",
+  "Hotel",
+  "Resort",
+  "Party Lawn",
+  "Marriage Garden",
+  "Farmhouse",
+  "Rooftop Venue",
+  "Restaurant",
+  "Café",
+  "Villa",
+  "Club",
+  "Lounge / Bar",
+  "Conference Hall",
+  "Heritage Hotel"
+];
 
 const eventTypesList = [
   "Birthday Party",
@@ -77,7 +104,7 @@ const amenitiesList = [
   { id: 'catering_in', name: 'In-House Catering', icon: Utensils },
   { id: 'catering_out', name: 'Outside Catering Allowed', icon: ChefHat },
   { id: 'dj', name: 'DJ Allowed', icon: Music },
-  { id: 'decoration', name: 'Decoration Available', icon: Sparkles },
+  { id: 'decoration', name: 'Decoration Available', icon: PartyPopper },
   { id: 'bridal', name: 'Bridal Room', icon: UserCircle },
   { id: 'security', name: 'Security Available', icon: Shield },
   { id: 'wifi', name: 'Wi-Fi Available', icon: Wifi },
@@ -144,6 +171,21 @@ function mapDoc(doc: any): LiveVenue {
   // If marked expired, it cannot have an active plan
   const hasActivePlan = !isExpired && !!(sub && sub !== "None" && sub !== "free");
 
+  const isPartyDialListed =
+    doc.userId === "admin_import" ||
+    doc.userId === "admin_claimed" ||
+    doc.source === "Admin Import" ||
+    doc.claimStatus === "Unclaimed" ||
+    String(doc.ownerName || "").toLowerCase() === "partydial admin" ||
+    doc.contactEmail === "admin@partydial.com" ||
+    doc.contactNumber === "0000000000";
+
+  const stage: VenueStage = hasActivePlan
+    ? "paid"
+    : isPartyDialListed
+      ? "partydial"
+      : "own";
+
   let logoUrl = null;
   try {
      const rawPhotos = typeof doc.photos === 'string' ? JSON.parse(doc.photos) : doc.photos;
@@ -165,6 +207,7 @@ function mapDoc(doc: any): LiveVenue {
     subscriptionExpiry: expiryStr,
     isExpired,
     hasActivePlan,
+    stage,
     isVerified: doc.isVerified === true,
     status: doc.status || "active",
     totalLeads: doc.totalLeads || 0,
@@ -189,10 +232,109 @@ function VenueManagementContent() {
   const [editForm, setEditForm] = useState<any>({});
   const [updating, setUpdating] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [listingFilter, setListingFilter] = useState<"All" | "Free" | "Paid" | "Expired">("All");
+  const [listingFilter, setListingFilter] = useState<"All" | VenueStage | "Expired">("All");
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [visibleCount, setVisibleCount] = useState<number>(30);
+  const [customVenueCategory, setCustomVenueCategory] = useState<string>("");
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
   const [venueToDelete, setVenueToDelete] = useState<LiveVenue | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Grant Access / Make Paid Partner Modal State
+  const [accessVenue, setAccessVenue] = useState<LiveVenue | null>(null);
+  const [grantForm, setGrantForm] = useState({
+    planName: PARTYDIAL_PLANS[0].name,
+    days: String(PARTYDIAL_PLANS[0].durationDays),
+    startDate: new Date().toISOString().split("T")[0],
+  });
+  const [grantingAccess, setGrantingAccess] = useState(false);
+  const [partnerAccessTarget, setPartnerAccessTarget] = useState<PartnerAccessVenueTarget | null>(null);
+
+  const handleOpenGrantModal = (venue: LiveVenue) => {
+    const existingMatched = venue.hasActivePlan
+      ? PARTYDIAL_PLANS.find((p) => p.name.toLowerCase() === venue.subscriptionPlan.toLowerCase())
+      : undefined;
+    const defaultPlan =
+      existingMatched ||
+      (venue.capacity > 0 && venue.capacity < 100
+        ? PARTYDIAL_PLANS.find((p) => p.paxCategory === "below100" && p.billingDuration === "quarterly") || PARTYDIAL_PLANS[3]
+        : PARTYDIAL_PLANS[0]);
+    setAccessVenue(venue);
+    setGrantForm({
+      planName: venue.hasActivePlan && venue.subscriptionPlan && venue.subscriptionPlan !== "free" && venue.subscriptionPlan !== "None"
+        ? venue.subscriptionPlan
+        : defaultPlan.name,
+      days: String(defaultPlan.durationDays),
+      startDate: new Date().toISOString().split("T")[0],
+    });
+  };
+
+  const handleGrantPaidPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessVenue) return;
+    setGrantingAccess(true);
+    try {
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const base = rawBase.replace(/\/+$/, "");
+      const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
+
+      const res = await fetch(`${serverUrl}/access/grant`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          venueId: accessVenue.id,
+          days: parseInt(grantForm.days, 10) || 90,
+          startDate: grantForm.startDate,
+          planName: grantForm.planName,
+        }),
+      });
+      const result = await res.json();
+      if (res.ok && result.status === "success") {
+        showToast(`✓ ${accessVenue.name} promoted to Paid Partner (${grantForm.planName})`, "success");
+        setAccessVenue(null);
+        await fetchVenues();
+        if (selectedVenue?.id === accessVenue.id && result.data) {
+          setSelectedVenue(mapDoc(result.data));
+        }
+      } else {
+        showToast(`✗ ${result.message || "Failed to grant access"}`, "error");
+      }
+    } catch {
+      showToast("✗ Network error while granting access", "error");
+    } finally {
+      setGrantingAccess(false);
+    }
+  };
+
+  const handleRevokePaidAccess = async (venue: LiveVenue) => {
+    if (!confirm(`Revoke paid access for "${venue.name}"?`)) return;
+    setUpdating(true);
+    try {
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const base = rawBase.replace(/\/+$/, "");
+      const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
+
+      const res = await fetch(`${serverUrl}/access/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ venueId: venue.id }),
+      });
+      const result = await res.json();
+      if (res.ok && result.status === "success") {
+        showToast(`✓ Paid access revoked for ${venue.name}`, "success");
+        await fetchVenues();
+        if (selectedVenue?.id === venue.id && result.data) {
+          setSelectedVenue(mapDoc(result.data));
+        }
+      } else {
+        showToast(`✗ ${result.message || "Failed to revoke access"}`, "error");
+      }
+    } catch {
+      showToast("✗ Network error while revoking access", "error");
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   const showToast = (msg: string, type: "success" | "error") => {
     setToast({ msg, type });
@@ -283,6 +425,9 @@ function VenueManagementContent() {
         amenities: Array.isArray(editForm.amenities) ? editForm.amenities : [],
         eventTypes: Array.isArray(editForm.eventTypes) ? editForm.eventTypes : [],
         photos: Array.isArray(editForm.photos) ? editForm.photos : [],
+        videos: Array.isArray(editForm.videos)
+          ? editForm.videos.map((v: string) => String(v || "").trim()).filter(Boolean)
+          : [],
         capacity: parseInt(editForm.capacity) || 0,
       };
 
@@ -365,6 +510,17 @@ function VenueManagementContent() {
         amenities: parseField(selectedVenue.raw.amenities),
         eventTypes: parseField(selectedVenue.raw.eventTypes),
         photos: parseField(selectedVenue.raw.photos),
+        videos: (() => {
+          try {
+            if (!selectedVenue.raw.packages) return [];
+            const parsed = typeof selectedVenue.raw.packages === "string"
+              ? JSON.parse(selectedVenue.raw.packages)
+              : selectedVenue.raw.packages;
+            return Array.isArray(parsed?.videos) ? parsed.videos : [];
+          } catch {
+            return [];
+          }
+        })(),
       });
     }
   }, [selectedVenue]);
@@ -374,6 +530,10 @@ function VenueManagementContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFilter]);
 
+  useEffect(() => {
+    setVisibleCount(30);
+  }, [searchQuery, listingFilter, categoryFilter]);
+
   const filteredVenues = venues.filter(
     (v) => {
       const matchesSearch = 
@@ -381,13 +541,30 @@ function VenueManagementContent() {
         v.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
         v.ownerEmail.toLowerCase().includes(searchQuery.toLowerCase());
       
-      const matchesListing = 
+      const matchesListing =
         listingFilter === "All" ||
-        (listingFilter === "Paid" && v.hasActivePlan && v.subscriptionPlan !== "free") ||
-        (listingFilter === "Free" && (v.subscriptionPlan === "free" || !v.hasActivePlan) && !v.isExpired) ||
+        (listingFilter === "partydial" && v.stage === "partydial") ||
+        (listingFilter === "own" && v.stage === "own") ||
+        (listingFilter === "paid" && v.stage === "paid") ||
         (listingFilter === "Expired" && v.isExpired);
 
-      if (!matchesSearch || !matchesListing) return false;
+      const matchesCategory = (() => {
+        if (categoryFilter === "All") return true;
+        const catLower = categoryFilter.toLowerCase();
+        const typeMatch = String(v.venueType || "").toLowerCase().includes(catLower);
+        let evMatch = false;
+        try {
+          const evs = Array.isArray(v.raw?.eventTypes)
+            ? v.raw.eventTypes
+            : JSON.parse(v.raw?.eventTypes || "[]");
+          if (Array.isArray(evs)) {
+            evMatch = evs.some((ev: string) => String(ev).toLowerCase().includes(catLower));
+          }
+        } catch {}
+        return typeMatch || evMatch;
+      })();
+
+      if (!matchesSearch || !matchesListing || !matchesCategory) return false;
 
       // Role-based Access Logic
       const userRole = currentUser?.prefs?.role;
@@ -451,46 +628,118 @@ function VenueManagementContent() {
         </button>
       </div>
 
-      {/* Search Bar */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 relative flex items-center">
-          <input
-            type="text"
-            placeholder="Search by venue name, city, or email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 pl-12 text-sm font-semibold shadow-sm outline-none focus:border-[#b66dff] transition-all"
-          />
-          <Search
-            size={18}
-            className="absolute left-4 text-slate-400"
-          />
-        </div>
-        <div className="lg:col-span-5 flex gap-3">
-          <div className="flex-1 bg-white border border-slate-100 rounded-xl p-1 flex shadow-sm">
-            {(["All", "Free", "Paid", "Expired"] as const).map((f) => (
+      {/* 3-Stage Shortlisting Bar + Search */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          {[
+            {
+              key: "All" as const,
+              label: "All Venues",
+              sub: "Complete directory",
+              count: venues.length,
+              activeCls: "bg-slate-900 text-white border-slate-900",
+              dotCls: "bg-slate-400",
+            },
+            {
+              key: "partydial" as const,
+              label: "Listed by PartyDial",
+              sub: "Admin imported / curated",
+              count: venues.filter((v) => v.stage === "partydial").length,
+              activeCls: "bg-indigo-600 text-white border-indigo-600",
+              dotCls: "bg-indigo-500",
+            },
+            {
+              key: "own" as const,
+              label: "Listed by Own",
+              sub: "Owner registered (Free)",
+              count: venues.filter((v) => v.stage === "own").length,
+              activeCls: "bg-amber-600 text-white border-amber-600",
+              dotCls: "bg-amber-500",
+            },
+            {
+              key: "paid" as const,
+              label: "Paid Partner",
+              sub: "Active subscription plan",
+              count: venues.filter((v) => v.stage === "paid").length,
+              activeCls: "bg-emerald-600 text-white border-emerald-600",
+              dotCls: "bg-emerald-500",
+            },
+            {
+              key: "Expired" as const,
+              label: "Expired",
+              sub: "Renewal pending",
+              count: venues.filter((v) => v.isExpired).length,
+              activeCls: "bg-rose-600 text-white border-rose-600",
+              dotCls: "bg-rose-500",
+            },
+          ].map((stageTab) => {
+            const isActive = listingFilter === stageTab.key;
+            return (
               <button
-                key={f}
-                onClick={() => setListingFilter(f)}
+                key={stageTab.key}
+                type="button"
+                onClick={() => setListingFilter(stageTab.key)}
                 className={cn(
-                  "flex-1 py-2 px-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all text-center",
-                  listingFilter === f 
-                    ? "bg-slate-900 text-white shadow-lg" 
-                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+                  "p-3.5 rounded-2xl border text-left transition-all cursor-pointer shadow-sm",
+                  isActive
+                    ? stageTab.activeCls
+                    : "bg-white border-slate-100 hover:border-slate-200 text-slate-800"
                 )}
               >
-                {f === "Expired" ? "Expired" : f}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-tight">
+                    <span className={cn("w-2 h-2 rounded-full", isActive ? "bg-white" : stageTab.dotCls)} />
+                    {stageTab.label}
+                  </span>
+                  <span
+                    className={cn(
+                      "px-2 py-0.5 rounded-full text-[11px] font-black",
+                      isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                    )}
+                  >
+                    {stageTab.count}
+                  </span>
+                </div>
+                <p className={cn("text-[10px] mt-1 font-medium", isActive ? "text-white/80" : "text-slate-400")}>
+                  {stageTab.sub}
+                </p>
               </button>
-            ))}
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="flex-1 relative flex items-center">
+            <input
+              type="text"
+              placeholder="Search by venue name, city, or email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 pl-12 text-sm font-semibold shadow-sm outline-none focus:border-[#b66dff] transition-all"
+            />
+            <Search size={18} className="absolute left-4 text-slate-400" />
           </div>
-          <div className="shrink-0 bg-white border border-slate-100 rounded-xl flex items-center justify-center gap-2 px-3.5 py-2.5 shadow-sm">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="bg-white border border-slate-100 rounded-xl px-3.5 py-3 text-xs font-medium text-slate-700 shadow-sm outline-none focus:border-[#b66dff]"
+          >
+            <option value="All">All Venue &amp; Event Categories</option>
+            <optgroup label="Venue Categories">
+              {venueCategoriesList.map((vc) => (
+                <option key={vc} value={vc}>{vc}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Event Categories">
+              {eventTypesList.map((ec) => (
+                <option key={ec} value={ec}>{ec}</option>
+              ))}
+            </optgroup>
+          </select>
+          <div className="shrink-0 bg-white border border-slate-100 rounded-xl flex items-center justify-center gap-2 px-4 py-3 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-[#b66dff] animate-pulse" />
-            <span className="text-xs font-semibold text-slate-800">
-              {filteredVenues.length}
-            </span>
-            <span className="text-[10px] font-light text-slate-400">
-              venues
-            </span>
+            <span className="text-xs font-semibold text-slate-800">{filteredVenues.length}</span>
+            <span className="text-[10px] font-light text-slate-400">venues shown</span>
           </div>
         </div>
       </div>
@@ -498,9 +747,10 @@ function VenueManagementContent() {
       {/* Venue List */}
       <div className="space-y-4">
         {loading ? (
-          <div className="py-20 text-center flex flex-col items-center gap-4">
-            <p className="text-xs font-black text-slate-400 tracking-widest uppercase">
-              Partners Synchronized
+          <div className="py-20 text-center flex flex-col items-center gap-3">
+            <RefreshCw size={24} className="animate-spin text-[#b66dff]" />
+            <p className="text-xs font-semibold text-slate-400 tracking-widest uppercase">
+              Loading Venues...
             </p>
           </div>
         ) : error ? (
@@ -536,20 +786,18 @@ function VenueManagementContent() {
             )}
           </div>
         ) : (
-          filteredVenues.map((venue, i) => (
-            <motion.div
+          <>
+          {filteredVenues.slice(0, visibleCount).map((venue) => (
+            <div
               key={venue.id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className="bg-white rounded-2xl p-6 border border-slate-50 shadow-sm hover:shadow-lg hover:scale-[1.002] transition-all group"
+              className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-50 shadow-sm hover:shadow-md transition-shadow group"
             >
-              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 sm:gap-6">
                 {/* Avatar + Info */}
-                <div className="flex items-center gap-5">
-                  <div className="w-16 h-16 rounded-2xl grad-brand text-white flex items-center justify-center font-black text-2xl shadow-lg shadow-purple-500/10 shrink-0 overflow-hidden relative">
+                <div className="flex items-center gap-3.5 sm:gap-5 min-w-0 w-full lg:w-auto">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl grad-brand text-white flex items-center justify-center font-black text-xl sm:text-2xl shadow-lg shadow-purple-500/10 shrink-0 overflow-hidden relative">
                     {venue.logo ? (
-                      <img src={venue.logo} alt={venue.name} className="absolute inset-0 w-full h-full object-cover" />
+                      <img src={venue.logo} alt={venue.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
                     ) : (
                       venue.name.charAt(0).toUpperCase()
                     )}
@@ -598,14 +846,30 @@ function VenueManagementContent() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 mt-3">
+                    <div className="flex flex-wrap items-center gap-2.5 mt-3">
+                      <span
+                        className={cn(
+                          "px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border",
+                          venue.stage === "paid"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : venue.stage === "own"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                        )}
+                      >
+                        {venue.stage === "paid"
+                          ? "Paid Partner"
+                          : venue.stage === "own"
+                            ? "Listed by Own"
+                            : "Listed by PartyDial"}
+                      </span>
                       <span
                         className={cn(
                           "px-2.5 py-0.5 rounded text-[9px] font-black uppercase tracking-widest border",
                           venue.isExpired
                             ? "bg-rose-50 text-rose-600 border-rose-200"
                             : venue.subscriptionPlan === "free"
-                               ? "bg-amber-50 text-amber-600 border-amber-100"
+                               ? "bg-slate-50 text-slate-600 border-slate-200"
                                : venue.hasActivePlan
                                   ? "bg-emerald-50 text-emerald-600 border-emerald-100"
                                   : "bg-slate-50 text-slate-400 border-slate-100"
@@ -617,25 +881,111 @@ function VenueManagementContent() {
                               ? "Free Listing" 
                               : (venue.subscriptionPlan === "None" || !venue.subscriptionPlan ? "No Plan" : venue.subscriptionPlan)}
                       </span>
+                      {venue.hasActivePlan && !venue.isExpired && (
+                        <span
+                          className={cn(
+                            "px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border",
+                            isBelow100PlanString(venue.subscriptionPlan)
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : "bg-purple-50 text-purple-700 border-purple-200"
+                          )}
+                        >
+                          {isBelow100PlanString(venue.subscriptionPlan) ? "<100 PAX • No Weddings" : ">100 PAX • Incl. Weddings"}
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 bg-violet-50 text-violet-600 border border-violet-100 rounded text-[9px] font-black uppercase tracking-widest flex items-center gap-1">
                         <TrendingUp size={10} /> {venue.totalLeads} Leads
                       </span>
-                      {venue.venueType && (
-                        <span className="text-[10px] font-bold text-slate-400">
-                          · {venue.venueType}
+                      {venue.venueType && venue.venueType.split(",").map((cat: string) => cat.trim()).filter(Boolean).map((cat: string) => (
+                        <span key={cat} className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-medium">
+                          {cat}
                         </span>
-                      )}
+                      ))}
                       {venue.capacity > 0 && (
                         <span className="text-[10px] font-bold text-slate-400">
                           · {venue.capacity} PAX
                         </span>
                       )}
+                      {(() => {
+                        let evList: string[] = [];
+                        try {
+                          evList = Array.isArray(venue.raw?.eventTypes)
+                            ? venue.raw.eventTypes
+                            : JSON.parse(venue.raw?.eventTypes || "[]");
+                        } catch {}
+                        if (!Array.isArray(evList) || evList.length === 0) return null;
+                        return (
+                          <>
+                            {evList.slice(0, 3).map((ev: string) => (
+                              <span key={ev} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded text-[9px] font-medium">
+                                {ev}
+                              </span>
+                            ))}
+                            {evList.length > 3 && (
+                              <span className="text-[10px] text-slate-400 font-medium">
+                                +{evList.length - 3} more
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPartnerAccessTarget({
+                        id: venue.id,
+                        name: venue.name,
+                        city: venue.city,
+                        capacity: venue.capacity,
+                        ownerEmail: venue.ownerEmail,
+                        ownerName: venue.raw?.ownerName,
+                        stage: venue.stage,
+                        currentPlanName: venue.hasActivePlan ? venue.subscriptionPlan : undefined,
+                      });
+                    }}
+                    className={cn(
+                      "px-3.5 py-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer",
+                      venue.stage === "partydial"
+                        ? "bg-indigo-600 hover:bg-indigo-700 text-white"
+                        : "bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200"
+                    )}
+                    title={
+                      venue.stage === "partydial"
+                        ? "Create partner login credentials and auto-send email"
+                        : "Change partner email ID, reset password, or resend login email"
+                    }
+                  >
+                    <KeyRound size={14} />
+                    <span>{venue.stage === "partydial" ? "Give Partner Access" : "Update Partner Login"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenGrantModal(venue);
+                    }}
+                    className={cn(
+                      "px-3.5 py-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer",
+                      venue.stage === "paid"
+                        ? "bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200"
+                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    )}
+                    title={
+                      venue.stage === "paid"
+                        ? "Change subscription plan, extend days, or revoke access"
+                        : "Grant access and promote to Paid Partner"
+                    }
+                  >
+                    <Crown size={14} />
+                    <span>{venue.stage === "paid" ? "Change Plan" : "Make Paid Partner"}</span>
+                  </button>
                   <button
                     onClick={async (e) => {
                       e.stopPropagation();
@@ -674,8 +1024,27 @@ function VenueManagementContent() {
                   </button>
                 </div>
               </div>
-            </motion.div>
-          ))
+            </div>
+          ))}
+          {filteredVenues.length > visibleCount && (
+            <div className="flex items-center justify-center gap-3 pt-4">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 30)}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium shadow-sm"
+              >
+                Show Next 30 ({filteredVenues.length - visibleCount} remaining)
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleCount(filteredVenues.length)}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium"
+              >
+                Show All ({filteredVenues.length})
+              </button>
+            </div>
+          )}
+          </>
         )}
       </div>
 
@@ -755,24 +1124,105 @@ function VenueManagementContent() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 gap-4">
                         <div className="space-y-2">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Venue Type</label>
-                          <input 
-                            type="text" 
-                            value={editForm.venueType} 
-                            onChange={e => setEditForm({...editForm, venueType: e.target.value})}
-                            className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-[#b66dff]"
-                          />
+                          <label className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                            Venue Categories (Select One or Multiple)
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            {Array.from(
+                              new Set([
+                                ...venueCategoriesList,
+                                ...String(editForm.venueType || "")
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              ])
+                            ).map((cat) => {
+                              const currentCats = String(editForm.venueType || "")
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean);
+                              const isSelected = currentCats.some((c) => c.toLowerCase() === cat.toLowerCase());
+                              return (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = isSelected
+                                      ? currentCats.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+                                      : [...currentCats, cat];
+                                    setEditForm({ ...editForm, venueType: next.join(", ") || "Banquet Hall" });
+                                  }}
+                                  className={cn(
+                                    "px-3 py-1.5 rounded-lg text-[11px] font-medium border transition-all",
+                                    isSelected
+                                      ? "bg-slate-900 border-slate-900 text-white"
+                                      : "bg-white border-slate-200 text-slate-600 hover:border-purple-300"
+                                  )}
+                                >
+                                  {cat}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={customVenueCategory}
+                              onChange={(e) => setCustomVenueCategory(e.target.value)}
+                              placeholder="Add custom venue category..."
+                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#b66dff]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const trimmed = customVenueCategory.trim();
+                                if (!trimmed) return;
+                                const currentCats = String(editForm.venueType || "")
+                                  .split(",")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                if (!currentCats.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+                                  setEditForm({ ...editForm, venueType: [...currentCats, trimmed].join(", ") });
+                                }
+                                setCustomVenueCategory("");
+                              }}
+                              className="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium"
+                            >
+                              Add
+                            </button>
+                          </div>
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Capacity (PAX)</label>
-                          <input 
-                            type="number" 
-                            value={editForm.capacity} 
-                            onChange={e => setEditForm({...editForm, capacity: e.target.value})}
-                            className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-[#b66dff]"
-                          />
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">City</label>
+                            <input
+                              type="text"
+                              value={editForm.city || ""}
+                              onChange={e => setEditForm({ ...editForm, city: e.target.value })}
+                              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-medium outline-none focus:border-[#b66dff]"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Contact Phone</label>
+                            <input
+                              type="text"
+                              value={editForm.contactNumber || ""}
+                              onChange={e => setEditForm({ ...editForm, contactNumber: e.target.value })}
+                              placeholder="10-digit mobile number"
+                              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-medium outline-none focus:border-[#b66dff]"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Capacity (PAX)</label>
+                            <input 
+                              type="number" 
+                              value={editForm.capacity} 
+                              onChange={e => setEditForm({...editForm, capacity: e.target.value})}
+                              className="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-medium outline-none focus:border-[#b66dff]"
+                            />
+                          </div>
                         </div>
                       </div>
 
@@ -952,6 +1402,59 @@ function VenueManagementContent() {
                           />
                         </div>
                       </div>
+
+                      <div className="space-y-3 pt-2">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">YouTube Videos (Optional)</label>
+                            <p className="text-[11px] text-slate-400 mt-0.5">Shown on the venue page only when at least one valid YouTube link is added.</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setEditForm({ ...editForm, videos: [...(editForm.videos || []), ""] })}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                          >
+                            <Plus size={13} /> Add Video
+                          </button>
+                        </div>
+                        <div className="space-y-2.5">
+                          {(editForm.videos || []).length === 0 ? (
+                            <div className="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 text-center">
+                              No YouTube video links added yet.
+                            </div>
+                          ) : (
+                            (editForm.videos || []).map((vid: string, vIdx: number) => (
+                              <div key={vIdx} className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                  <Video className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                                  <input
+                                    type="url"
+                                    value={vid}
+                                    onChange={(e) => {
+                                      const nextVideos = [...(editForm.videos || [])];
+                                      nextVideos[vIdx] = e.target.value;
+                                      setEditForm({ ...editForm, videos: nextVideos });
+                                    }}
+                                    placeholder="https://www.youtube.com/watch?v=..."
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs font-medium outline-none focus:bg-white focus:border-[#b66dff]"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextVideos = (editForm.videos || []).filter((_: string, i: number) => i !== vIdx);
+                                    setEditForm({ ...editForm, videos: nextVideos });
+                                  }}
+                                  className="p-2.5 bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white rounded-xl transition-colors"
+                                  title="Remove video"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
                     </div>
 
                     <div className="fixed bottom-0 right-0 w-full max-w-xl p-6 bg-white border-t border-slate-100 flex gap-3 z-20">
@@ -975,6 +1478,61 @@ function VenueManagementContent() {
                   <>
                     {/* Status badges */}
                 <div className="flex flex-wrap gap-2">
+                  <span
+                    className={cn(
+                      "px-3 py-1 rounded-full text-[10px] font-black uppercase border",
+                      selectedVenue.stage === "paid"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : selectedVenue.stage === "own"
+                          ? "bg-amber-50 text-amber-700 border-amber-200"
+                          : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                    )}
+                  >
+                    {selectedVenue.stage === "paid"
+                      ? "Stage: Paid Partner"
+                      : selectedVenue.stage === "own"
+                        ? "Stage: Listed by Own"
+                        : "Stage: Listed by PartyDial"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPartnerAccessTarget({
+                        id: selectedVenue.id,
+                        name: selectedVenue.name,
+                        city: selectedVenue.city,
+                        capacity: selectedVenue.capacity,
+                        ownerEmail: selectedVenue.ownerEmail,
+                        ownerName: selectedVenue.raw?.ownerName,
+                        stage: selectedVenue.stage,
+                        currentPlanName: selectedVenue.hasActivePlan ? selectedVenue.subscriptionPlan : undefined,
+                      })
+                    }
+                    className="px-3.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-medium uppercase inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <KeyRound size={11} />
+                    {selectedVenue.stage === "partydial"
+                      ? "Give Partner Login & Email"
+                      : "Change Partner Login / Password"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenGrantModal(selectedVenue)}
+                    className="px-3.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-medium uppercase inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Crown size={11} />
+                    {selectedVenue.stage === "paid" ? "Change Paid Plan" : "Make Paid Partner"}
+                  </button>
+                  {selectedVenue.stage === "paid" && (
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => handleRevokePaidAccess(selectedVenue)}
+                      className="px-3 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[10px] font-medium uppercase cursor-pointer transition-colors"
+                    >
+                      Revoke Paid Access
+                    </button>
+                  )}
                   <span
                     className={cn(
                       "px-3 py-1 rounded-full text-[10px] font-black uppercase border",
@@ -1216,6 +1774,186 @@ function VenueManagementContent() {
       </>
     )}
   </AnimatePresence>
+
+  {/* Grant Access / Convert to Paid Partner Modal */}
+  <AnimatePresence>
+    {accessVenue && (
+      <div className="fixed inset-0 z-[160] flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={() => !grantingAccess && setAccessVenue(null)}
+          className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+        />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 12 }}
+          className="relative w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-5"
+        >
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <Crown size={22} />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900 m-0">
+                  {accessVenue.stage === "paid" ? "Change Paid Partner Plan" : "Make Paid Partner"}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {accessVenue.name} • {accessVenue.city} ({accessVenue.capacity || 0} PAX)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAccessVenue(null)}
+              className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <form onSubmit={handleGrantPaidPartner} className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                Select Subscription Plan Preset
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PARTYDIAL_PLANS.map((plan) => {
+                  const active = grantForm.planName === plan.name;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() =>
+                        setGrantForm((prev) => ({
+                          ...prev,
+                          planName: plan.name,
+                          days: String(plan.durationDays),
+                        }))
+                      }
+                      className={cn(
+                        "p-2.5 rounded-xl border text-left transition-all cursor-pointer",
+                        active
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800"
+                      )}
+                    >
+                      <div className="text-xs font-bold">{plan.shortLabel}</div>
+                      <div className={cn("text-[10px] mt-0.5", active ? "text-slate-300" : "text-slate-500")}>
+                        ₹{plan.totalPrice.toLocaleString("en-IN")} (₹{plan.monthlyRate.toLocaleString("en-IN")}/mo) •{" "}
+                        {plan.excludesWeddingLeads ? "No Weddings" : "Incl. Weddings"}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Validity Days
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={grantForm.days}
+                  onChange={(e) => setGrantForm((prev) => ({ ...prev, days: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none focus:border-emerald-500 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Start Date
+                </label>
+                <div className="relative">
+                  <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="date"
+                    required
+                    value={grantForm.startDate}
+                    onChange={(e) => setGrantForm((prev) => ({ ...prev, startDate: e.target.value }))}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none focus:border-emerald-500 focus:bg-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                Assigned Plan Label
+              </label>
+              <input
+                type="text"
+                required
+                value={grantForm.planName}
+                onChange={(e) => setGrantForm((prev) => ({ ...prev, planName: e.target.value }))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none focus:border-emerald-500 focus:bg-white"
+              />
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                disabled={grantingAccess}
+                onClick={() => setAccessVenue(null)}
+                className="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={grantingAccess}
+                className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {grantingAccess ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Activating...</span>
+                  </>
+                ) : (
+                  <>
+                    <Crown size={14} />
+                    <span>{accessVenue.stage === "paid" ? "Update Paid Partner Plan" : "Confirm Paid Partner Access"}</span>
+                  </>
+                )}
+              </button>
+            </div>
+            {accessVenue.stage === "paid" && (
+              <button
+                type="button"
+                disabled={grantingAccess}
+                onClick={async () => {
+                  const target = accessVenue;
+                  setAccessVenue(null);
+                  await handleRevokePaidAccess(target);
+                }}
+                className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-medium transition-colors"
+              >
+                Revoke Paid Access (Move back to Listed by Own / Inactive)
+              </button>
+            )}
+          </form>
+        </motion.div>
+      </div>
+    )}
+  </AnimatePresence>
+
+  <GrantPartnerAccessModal
+    venue={partnerAccessTarget}
+    onClose={() => setPartnerAccessTarget(null)}
+    onSuccess={async (updatedDoc, msg) => {
+      showToast(`✓ ${msg}`, "success");
+      await fetchVenues();
+      if (selectedVenue && updatedDoc && selectedVenue.id === updatedDoc.$id) {
+        setSelectedVenue(mapDoc(updatedDoc));
+      }
+    }}
+  />
 </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -625,6 +626,20 @@ export default function VenueLeadsCheckPage() {
                                    +{venueCount - 1} more {venueCount - 1 === 1 ? 'venue' : 'venues'}
                                  </button>
                                )}
+                               {(() => {
+                                 const bMatch = (group.notes || "").match(/AutoBatch:\s*([A-Z0-9-]+)/i);
+                                 const sMatch = (group.notes || "").match(/Set:\s*(\d+)/i);
+                                 if (!bMatch && !sMatch) return null;
+                                 return (
+                                   <Link
+                                     href="/auto-lead-distribution"
+                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 text-[10px] font-semibold border border-purple-200 w-fit"
+                                     title={bMatch ? bMatch[1] : "View Auto Batch"}
+                                   >
+                                     {sMatch ? `Set ${sMatch[1]}` : "Auto Batch"}
+                                   </Link>
+                                 );
+                               })()}
                             </div>
                          </td>
                          <td className="p-5">

@@ -18,6 +18,33 @@ function normalizeEventType(str) {
 }
 
 /**
+ * Checks whether an inquiry belongs to the Wedding category.
+ */
+function isWeddingCategoryLead(eventType) {
+    if (!eventType || typeof eventType !== 'string') return false;
+    return /wedding|shaadi|nikah|bridal|sangeet|mehendi|mehndi|haldi|baraat/i.test(eventType);
+}
+
+/**
+ * Checks whether a venue's active subscription is the Below-100-PAX (Cafe & Restaurant) tier.
+ */
+function isBelow100Plan(venue) {
+    if (!venue) return false;
+    const planStr = String(venue.subscriptionPlan || '');
+    let billingPlanId = '';
+    try {
+        const b = typeof venue.billingDetails === 'string'
+            ? JSON.parse(venue.billingDetails)
+            : (venue.billingDetails || {});
+        billingPlanId = String(b?.planId || '');
+    } catch {
+        billingPlanId = '';
+    }
+    const combined = `${planStr} ${billingPlanId}`;
+    return /below[\s_-]*100|cafe\s*&\s*restaurant|4999/i.test(combined);
+}
+
+/**
  * Checks if a venue supports the requested event type.
  *
  * Venues store supported event types in `eventTypes` attribute, usually as:
@@ -261,9 +288,12 @@ function checkSubscriptionEligibility(venue, now = new Date()) {
     }
 
     // 3. Explicit Subscription Status Checks
+    const expiryStr = venue.subscriptionExpiry || venue.subscriptionExpiryDate;
+    const hasFutureExpiry = !!(expiryStr && !isNaN(new Date(expiryStr).getTime()) && new Date(expiryStr) > now);
+
     if (subStatus) {
-        const ineligibleStatuses = ['cancelled', 'expired', 'inactive', 'suspended', 'pending', 'payment_pending'];
-        if (ineligibleStatuses.includes(subStatus)) {
+        const hardBlocked = ['cancelled', 'expired', 'suspended', 'payment_pending'];
+        if (hardBlocked.includes(subStatus) || (subStatus === 'inactive' && !hasFutureExpiry)) {
             return {
                 isEligible: false,
                 reason: `Subscription status is explicitly "${subStatus}"`
@@ -274,7 +304,6 @@ function checkSubscriptionEligibility(venue, now = new Date()) {
     // 4. Trial Plan Checks
     // "trial_30" or "30 Day Trial" without valid unexpired date
     const isTrial = /trial/i.test(plan);
-    const expiryStr = venue.subscriptionExpiry || venue.subscriptionExpiryDate;
 
     // 5. Validity Period / Expiry Date Check
     if (expiryStr) {
@@ -370,6 +399,27 @@ function evaluateVenueEligibility(venue, criteria, now = new Date()) {
         };
     }
 
+    // E. Plan-Level Category & Capacity Restrictions (Below 100 PAX / Cafe & Restaurant)
+    if (isBelow100Plan(venue)) {
+        if (isWeddingCategoryLead(eventType)) {
+            return {
+                isEligible: false,
+                stage: 'PLAN_CATEGORY_EXCLUDED',
+                rejectionReason: `Plan "${subscriptionEval.planName}" (Below 100 PAX / Cafe & Restaurant) excludes wedding category leads`,
+                venue
+            };
+        }
+        const numericGuests = parseInt(guests) || 0;
+        if (numericGuests > 100) {
+            return {
+                isEligible: false,
+                stage: 'PLAN_CAPACITY_EXCLUDED',
+                rejectionReason: `Plan "${subscriptionEval.planName}" covers inquiries below 100 PAX only (requested ${numericGuests} guests)`,
+                venue
+            };
+        }
+    }
+
     return {
         isEligible: true,
         stage: 'FULLY_ELIGIBLE',
@@ -391,6 +441,18 @@ function evaluateVenueEligibility(venue, criteria, now = new Date()) {
  * Step 6: Return detailed distribution report
  */
 async function distributeEventInquiry(inquiryData) {
+    // Route through Set-of-3 Auto Lead Distribution Engine when enabled (default ON)
+    try {
+        const { getPolicy } = require('../utils/leadAutoDistStore');
+        const policy = getPolicy();
+        if (policy && policy.autoModeEnabled !== false) {
+            const { dispatchAutoLeadBatch } = require('./autoLeadEngine');
+            return await dispatchAutoLeadBatch(inquiryData);
+        }
+    } catch (autoErr) {
+        console.warn('[SMART LEAD ENGINE] Auto Set-of-3 engine fallback:', autoErr.message);
+    }
+
     const {
         inquiryId = ID.unique(),
         name,
@@ -510,7 +572,7 @@ async function distributeEventInquiry(inquiryData) {
             eventType,
             guests: criteria.guests,
             eventDate,
-            pincode: (resolvedPincodes.join(', ') || resolvedPincode || '').slice(0, 120),
+            pincode: (resolvedPincodes.join(', ') || resolvedPincode || '').slice(0, 20),
             location: (locationSummary || location || '').slice(0, 120),
             leadSource,
             campaignData: typeof campaignData === 'string' ? campaignData.slice(0, 990) : JSON.stringify(campaignData).slice(0, 990),
@@ -702,6 +764,8 @@ async function distributeEventInquiry(inquiryData) {
 
 module.exports = {
     normalizeEventType,
+    isWeddingCategoryLead,
+    isBelow100Plan,
     checkEventTypeMatch,
     checkLocationMatch,
     checkCapacityMatch,

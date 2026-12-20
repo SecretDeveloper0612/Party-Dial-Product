@@ -374,7 +374,7 @@ const QuotationManager = ({
             (quoteData.specialRequests ? `📝 *Special Notes:*\n${quoteData.specialRequests}\n\n` : '') +
             `━━━━━━━━━━━━━━━━━━━━━\n` +
             `To confirm your booking or for any queries, please reply to this message.\n\n` +
-            `_Generated via Party Dial_ ✨`;
+            `_Generated via Party Dial_`;
 
          const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
          window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -414,7 +414,7 @@ const QuotationManager = ({
          const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
          const apiUrl = serverUrl.endsWith('/api') ? serverUrl : `${serverUrl}/api`;
 
-         const res = await fetch(`${apiUrl}/quotation/send-client-email`, {
+         const res = await fetch(`${apiUrl}/quotations/send-client-email`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

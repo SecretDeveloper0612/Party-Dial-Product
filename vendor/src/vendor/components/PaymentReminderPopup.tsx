@@ -128,6 +128,7 @@ const PaymentReminderPopup: React.FC<PaymentReminderPopupProps> = ({ isOpen, onC
                   id="payment-reminder-pay-now"
                   onClick={() => {
                     onClose();
+                    router.push('/onboarding');
                   }}
                   className="w-full h-16 bg-slate-900 text-white rounded-[22px] text-xs font-black uppercase tracking-[0.3em]  hover:bg-pd-pink transition-all shadow-xl flex items-center justify-center gap-3 active:scale-95 group"
                 >

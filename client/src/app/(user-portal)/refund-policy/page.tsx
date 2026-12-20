@@ -1,6 +1,17 @@
 /* eslint-disable react/no-unescaped-entities */
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getSiteUrl } from '@/config/seo-data';
+
+const siteUrl = getSiteUrl();
+
+export const metadata: Metadata = {
+  title: 'Refund & Cancellation Policy | PartyDial',
+  description:
+    'Review PartyDial’s cancellation, booking adjustment, and subscription refund policy for partners, event hosts, and party pass buyers.',
+  alternates: { canonical: `${siteUrl}/refund-policy` },
+};
 
 export default function RefundPolicy() {
   return (

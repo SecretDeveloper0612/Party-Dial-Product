@@ -20,27 +20,26 @@ import {
   ArrowRight,
   Phone,
   Building2,
-  Sparkles,
+  Ticket,
   Home,
-  LayoutGrid
+  LayoutGrid,
+  Plus,
+  Compass
 } from 'lucide-react';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import VenueSearch from './navbar/VenueSearch';
+import { looksLikeSeoFilterSlug } from '@/shared/utils/seo-utils';
 import CitySelector from './navbar/CitySelector';
-import FilterVenuesDropdown, {
-  INITIAL_VENUE_FILTERS,
-  type VenueFiltersState,
-} from './navbar/FilterVenuesDropdown';
 import UserActions from './navbar/UserActions';
 import CategoryNavigation from './navbar/CategoryNavigation';
 import MobileOtpAuthForm from './auth/MobileOtpAuthForm';
 
 const tickerTexts = [
-  "India's #1 Event-Lead Generation Platform",
-  "Dial into 5,000+ Verified Luxury Venues",
-  "Get Direct Quotes within seconds. Zero Brokerage.",
-  "Smart Matching for your Grand Celebrations."
+  "Discover Verified Event Venues Across Uttarakhand",
+  "Direct Venue Enquiries • Zero Brokerage",
+  "Banquet Halls, Wedding Lawns, Resorts & Party Spaces",
+  "Host Live Parties & Sell QR Event Passes Online"
 ];
 
 const Ticker = () => {
@@ -72,35 +71,43 @@ export default function Header() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [navSearchQuery, setNavSearchQuery] = useState('');
-  const [navSelectedCity, setNavSelectedCity] = useState('');
-  const [navFilters, setNavFilters] = useState<VenueFiltersState>(INITIAL_VENUE_FILTERS);
+  const [navSearchQuery, setNavSearchQuery] = useState(
+    () => searchParams?.get('q') || ''
+  );
+  const [navSelectedCity, setNavSelectedCity] = useState(
+    () => searchParams?.get('city') || searchParams?.get('location') || ''
+  );
 
-  const handleNavbarSearch = (query: string) => {
+  useEffect(() => {
+    const urlCity = searchParams?.get('city') || searchParams?.get('location') || '';
+    const urlQuery = searchParams?.get('q') || '';
+    const syncTimer = window.setTimeout(() => {
+      if (urlCity) setNavSelectedCity(urlCity);
+      if (urlQuery) setNavSearchQuery(urlQuery);
+    }, 0);
+    return () => window.clearTimeout(syncTimer);
+  }, [searchParams]);
+
+  const buildVenueSearchUrl = (query: string, cityValue: string) => {
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
-    if (navSelectedCity) params.set('city', navSelectedCity);
-    if (navFilters.eventType) params.set('eventType', navFilters.eventType);
-    if (navFilters.venueType) params.set('category', navFilters.venueType);
-    if (navFilters.priceRange) params.set('price', navFilters.priceRange);
-    if (navFilters.guestCapacity) params.set('capacity', navFilters.guestCapacity);
-    if (navFilters.amenities) params.set('amenities', navFilters.amenities);
+    const resolvedCity =
+      cityValue ||
+      (typeof window !== 'undefined' ? localStorage.getItem('partydial_recent_city') || '' : '');
+    if (resolvedCity) params.set('city', resolvedCity);
     const qs = params.toString();
-    router.push(qs ? `/venues?${qs}` : '/venues');
+    return qs ? `/venues?${qs}` : '/venues';
   };
 
-  const handleApplyFilters = (applied: VenueFiltersState) => {
-    const params = new URLSearchParams();
-    if (navSearchQuery.trim()) params.set('q', navSearchQuery.trim());
-    const city = applied.location || navSelectedCity;
-    if (city) params.set('city', city);
-    if (applied.eventType) params.set('eventType', applied.eventType);
-    if (applied.venueType) params.set('category', applied.venueType);
-    if (applied.priceRange) params.set('price', applied.priceRange);
-    if (applied.guestCapacity) params.set('capacity', applied.guestCapacity);
-    if (applied.amenities) params.set('amenities', applied.amenities);
-    const qs = params.toString();
-    router.push(qs ? `/venues?${qs}` : '/venues');
+  const handleNavbarSearch = (query: string) => {
+    router.push(buildVenueSearchUrl(query, navSelectedCity));
+  };
+
+  const handleNavbarCitySelect = (city: string) => {
+    setNavSelectedCity(city);
+    if (pathname === '/venues') {
+      router.push(buildVenueSearchUrl(navSearchQuery, city));
+    }
   };
   
   // Auth Modal State
@@ -138,16 +145,19 @@ export default function Header() {
   const [signinData, setSigninData] = useState({ email: '', password: '' });
 
   const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const isMountedRef = useRef(false);
 
   const checkSession = async () => {
     try {
       const session = await account.get();
+      if (!isMountedRef.current) return;
       const labels = session.labels || [];
       const isVendor = labels.includes('vendor');
       const isMasterAdmin = session.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "admin@partydial.com");
       
       if (isVendor || isMasterAdmin) {
         await account.deleteSession('current').catch(() => {});
+        if (!isMountedRef.current) return;
         setUser(null);
         setAuthError('Venue Partners and Admins cannot login to the user portal.');
         if (!authModal.isOpen) {
@@ -157,9 +167,9 @@ export default function Header() {
         setUser(session);
       }
     } catch (error) {
-      setUser(null);
+      if (isMountedRef.current) setUser(null);
     } finally {
-      setIsCheckingSession(false);
+      if (isMountedRef.current) setIsCheckingSession(false);
     }
   };
 
@@ -170,9 +180,19 @@ export default function Header() {
     }
   }, [searchParams, pathname, router]);
   useEffect(() => {
+    isMountedRef.current = true;
     checkSession();
+    const handleOpenAuthModal = (e: Event) => {
+      const customEvent = e as CustomEvent<'signin' | 'signup' | 'otp' | 'forgot_password'>;
+      setAuthModal({ isOpen: true, type: customEvent.detail || 'signin' });
+    };
     window.addEventListener('auth-change', checkSession);
-    return () => window.removeEventListener('auth-change', checkSession);
+    window.addEventListener('open-auth-modal', handleOpenAuthModal);
+    return () => {
+      isMountedRef.current = false;
+      window.removeEventListener('auth-change', checkSession);
+      window.removeEventListener('open-auth-modal', handleOpenAuthModal);
+    };
   }, []);
 
   useEffect(() => {
@@ -335,120 +355,262 @@ export default function Header() {
 
 
 
-  if (pathname === '/event-inquiry' || pathname?.startsWith('/event-inquiry')) {
+  if (
+    pathname === '/event-inquiry' ||
+    pathname?.startsWith('/event-inquiry') ||
+    pathname?.startsWith('/host-party') ||
+    pathname?.startsWith('/parties/') ||
+    pathname?.startsWith('/terms')
+  ) {
     return null;
   }
 
+  const isPartyRoute =
+    pathname?.startsWith('/parties') ||
+    pathname?.startsWith('/host-party') ||
+    pathname?.startsWith('/my-tickets');
+
+  const pathSegments = (pathname || '').split('/').filter(Boolean);
+  const isVenueListingSeoSubroute =
+    pathSegments[0] === 'venues' &&
+    ((pathSegments.length === 2 && looksLikeSeoFilterSlug(pathSegments[1])) ||
+      (pathSegments.length === 3 &&
+        pathSegments[2] !== 'reviews' &&
+        pathSegments[2] !== 'videos'));
+
+  const isIndividualVenuePage =
+    (pathSegments[0] === 'venues' && pathSegments.length >= 2 && !isVenueListingSeoSubroute) ||
+    (pathSegments.length === 3 && !['terms', 'parties', 'venues'].includes(pathSegments[0]));
+
   return (
     <>
-      {/* 1. TOP BAR */}
-      {pathname !== '/ai-search' && (
-        <div className="bg-gradient-to-r from-pd-pink to-pd-purple text-white py-2 px-4 md:px-6 relative z-[60]">
-          <div className="max-w-7xl mx-auto flex items-center justify-between text-[10px] md:text-xs font-semibold tracking-wider">
-            <Link href="tel:+918679933302" className="flex items-center gap-2 hover:text-white/80 transition-colors shrink-0 group">
-              <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors"><Phone size={12} className="text-white" /></div>
-              <span className="tabular-nums">+91 86799 33302</span>
-            </Link>
-            <div className="hidden md:flex flex-1 justify-center overflow-hidden h-5 relative mx-10">
-              <Ticker />
-            </div>
-            <div className="flex items-center shrink-0">
-              <Link href="https://partner.partydial.com/login">
-                <button className="text-white/90 hover:text-white transition-colors flex items-center gap-1.5 text-[10px] md:text-xs font-semibold">
-                  <Building2 size={14} className="text-white" />
-                  <span>Register Your Venue</span>
-                </button>
+      {isPartyRoute ? (
+        /* DISTINCT PARTY & HOSTING HEADER (No Venue Search Bar or Venue Ticker) */
+        <header className="relative z-50 w-full bg-white text-[#202124] border-b border-[#EAEAEA] shadow-[0_2px_16px_rgba(0,0,0,0.04)]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav
+              aria-label="Party Hosting Navigation"
+              className="relative h-16 sm:h-[72px] flex items-center justify-between gap-4"
+            >
+              {/* Left: Brand */}
+              <div className="flex items-center shrink-0">
+                <Link href="/parties" prefetch={false} className="flex items-center shrink-0">
+                  <img
+                    src="/logo-nav-crisp.png"
+                    alt="PartyDial"
+                    width={132}
+                    height={42}
+                    className="h-9 sm:h-10 w-auto object-contain"
+                  />
+                </Link>
+              </div>
+
+              {/* Center: Party-Only Navigation Links (dead-center horizontally & vertically) */}
+              <div className="hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2 items-center gap-1.5 bg-[#F8F9FA] p-1.5 rounded-full border border-[#EAEAEA]">
+                <Link
+                  href="/parties"
+                  prefetch={false}
+                  className={`px-4 py-2 rounded-full text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
+                    pathname === '/parties' || (pathname?.startsWith('/parties/') ?? false)
+                      ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                  }`}
+                >
+                  <Compass size={14} />
+                  <span>Browse Parties</span>
+                </Link>
+                <Link
+                  href="/host-party"
+                  prefetch={false}
+                  className={`px-4 py-2 rounded-full text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
+                    pathname?.startsWith('/host-party')
+                      ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                  }`}
+                >
+                  <Plus size={14} />
+                  <span>Host a Party</span>
+                </Link>
+                <Link
+                  href="/my-tickets"
+                  prefetch={false}
+                  className={`px-4 py-2 rounded-full text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
+                    pathname?.startsWith('/my-tickets')
+                      ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                  }`}
+                >
+                  <Ticket size={14} />
+                  <span>My Tickets</span>
+                </Link>
+              </div>
+
+              {/* Right: Switch to Venues + Account */}
+              <div className="flex items-center justify-self-end gap-2.5 shrink-0">
+                <Link
+                  href="/venues"
+                  prefetch={false}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-slate-700 hover:text-[#e11d48] bg-[#F8F9FA] hover:bg-white border border-[#EAEAEA] hover:border-[#e11d48]/40 transition-colors"
+                >
+                  <Building2 size={13} />
+                  <span>Find Venues</span>
+                </Link>
+                <UserActions
+                  user={user}
+                  isCheckingSession={isCheckingSession}
+                  onOpenAuthModal={(type) => setAuthModal({ isOpen: true, type })}
+                  hideWishlist
+                  onSignOut={async () => {
+                    try {
+                      const { account } = await import('@/lib/appwrite');
+                      await account.deleteSession('current');
+                    } catch {
+                      // ignore
+                    }
+                    setUser(null);
+                    window.dispatchEvent(new Event('auth-change'));
+                  }}
+                />
+              </div>
+            </nav>
+
+            {/* Mobile Party Quick Nav */}
+            <div className="md:hidden pb-3 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                href="/parties"
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ${
+                  pathname?.startsWith('/parties')
+                    ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                    : 'bg-[#F8F9FA] text-slate-700 border border-[#EAEAEA]'
+                }`}
+              >
+                Explore Parties
+              </Link>
+              <Link
+                href="/host-party"
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ${
+                  pathname?.startsWith('/host-party')
+                    ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                    : 'bg-[#F8F9FA] text-slate-700 border border-[#EAEAEA]'
+                }`}
+              >
+                + Host Party
+              </Link>
+              <Link
+                href="/my-tickets"
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ${
+                  pathname?.startsWith('/my-tickets')
+                    ? 'bg-gradient-to-r from-pd-pink to-pd-purple text-white shadow-sm'
+                    : 'bg-[#F8F9FA] text-slate-700 border border-[#EAEAEA]'
+                }`}
+              >
+                My Tickets
               </Link>
             </div>
           </div>
-        </div>
-      )}
+        </header>
+      ) : (
+        <>
+          {/* 1. TOP BAR */}
+          {pathname !== '/ai-search' && (
+            <div className="bg-gradient-to-r from-pd-pink to-pd-purple text-white py-2 px-4 md:px-6 relative z-[60]">
+              <div className="max-w-7xl mx-auto flex items-center justify-between text-[10px] md:text-xs font-semibold tracking-wider">
+                <Link href="tel:+918679933302" className="flex items-center gap-2 hover:text-white/80 transition-colors shrink-0 group">
+                  <div className="p-1 rounded-full bg-white/10 group-hover:bg-white/20 transition-colors"><Phone size={12} className="text-white" /></div>
+                  <span className="tabular-nums">+91 86799 33302</span>
+                </Link>
+                <div className="hidden md:flex flex-1 justify-center overflow-hidden h-5 relative mx-10">
+                  <Ticker />
+                </div>
+                <div className="flex items-center shrink-0">
+                  <Link href="https://partner.partydial.com/login">
+                    <button className="text-white/90 hover:text-white transition-colors flex items-center gap-1.5 text-[10px] md:text-xs font-semibold">
+                      <Building2 size={14} className="text-white" />
+                      <span>Register Your Venue</span>
+                    </button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
 
-      {/* 2. MAIN HEADER */}
-      <header className="sticky top-0 z-50 w-full bg-white border-b border-[#EAEAEA] shadow-[0_2px_16px_rgba(0,0,0,0.04)] transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
-          <nav
-            aria-label="Main Navigation"
-            className="h-16 sm:h-[72px] flex items-center justify-between gap-3 md:gap-5"
-          >
-            {/* Left: Brand Logo */}
-            <Link href="/" className="flex items-center shrink-0">
-              <div className="relative cursor-pointer hover:opacity-90 transition-opacity flex items-center">
-                <img
-                  src="/logo-nav.png"
-                  alt="PartyDial"
-                  className="w-[115px] sm:w-[140px] h-auto object-contain"
+          {/* 2. MAIN HEADER */}
+          <header className="relative z-50 w-full bg-white border-b border-[#EAEAEA] shadow-[0_2px_16px_rgba(0,0,0,0.04)] transition-all duration-300">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
+              <nav
+                aria-label="Main Navigation"
+                className="h-16 sm:h-[72px] flex items-center justify-between gap-3 md:gap-5"
+              >
+                {/* Left: Brand Logo */}
+                <Link href="/" prefetch={false} className="flex items-center shrink-0">
+                  <div className="relative cursor-pointer hover:opacity-90 transition-opacity flex items-center">
+                    <img
+                      src="/logo-nav-crisp.png"
+                      alt="PartyDial"
+                      width={132}
+                      height={42}
+                      className="h-9 sm:h-10 w-auto object-contain"
+                    />
+                  </div>
+                </Link>
+
+                {/* Center: Search Bar + City Selector (Desktop & Tablet) */}
+                <div className="hidden md:flex items-center flex-1 max-w-2xl gap-2.5">
+                  <VenueSearch
+                    value={navSearchQuery}
+                    onChange={setNavSearchQuery}
+                    onSearch={handleNavbarSearch}
+                  />
+                  <CitySelector
+                    selectedCity={navSelectedCity}
+                    onSelectCity={handleNavbarCitySelect}
+                  />
+                </div>
+
+                {/* Right: Wishlist & User Account */}
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <UserActions
+                    user={user}
+                    isCheckingSession={isCheckingSession}
+                    onOpenAuthModal={(type) => setAuthModal({ isOpen: true, type })}
+                    onSignOut={async () => {
+                      try {
+                        const { account } = await import('@/lib/appwrite');
+                        await account.deleteSession('current');
+                      } catch {
+                        // ignore
+                      }
+                      setUser(null);
+                      window.dispatchEvent(new Event('auth-change'));
+                    }}
+                  />
+                </div>
+              </nav>
+
+              {/* Mobile Search Bar */}
+              <div className="md:hidden pb-3 flex items-center gap-2">
+                <VenueSearch
+                  value={navSearchQuery}
+                  onChange={setNavSearchQuery}
+                  onSearch={handleNavbarSearch}
+                />
+                <CitySelector
+                  selectedCity={navSelectedCity}
+                  onSelectCity={handleNavbarCitySelect}
                 />
               </div>
-            </Link>
+            </div>
 
-            {/* Center: Search Bar + City Selector + Event Type (Desktop & Tablet) */}
-            <div className="hidden md:flex items-center flex-1 max-w-3xl gap-2.5">
-              <VenueSearch
-                value={navSearchQuery}
-                onChange={setNavSearchQuery}
-                onSearch={handleNavbarSearch}
-              />
-              <CitySelector
+            {/* Second Navbar Row: Category Navigation (hidden on individual property landing pages) */}
+            {!isIndividualVenuePage && (
+              <CategoryNavigation
+                activeCategory={searchParams?.get('category') || ''}
                 selectedCity={navSelectedCity}
-                onSelectCity={setNavSelectedCity}
               />
-              <FilterVenuesDropdown
-                filters={navFilters}
-                onChangeFilters={setNavFilters}
-                onApply={handleApplyFilters}
-                className="hidden lg:block"
-              />
-            </div>
-
-            {/* Right: Wishlist, User Account & Mobile Menu Toggle */}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <UserActions
-                user={user}
-                isCheckingSession={isCheckingSession}
-                onOpenAuthModal={(type) => setAuthModal({ isOpen: true, type })}
-                onSignOut={async () => {
-                  try {
-                    const { account } = await import('@/lib/appwrite');
-                    await account.deleteSession('current');
-                  } catch {
-                    // ignore
-                  }
-                  setUser(null);
-                  window.dispatchEvent(new Event('auth-change'));
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                aria-label="Toggle Menu"
-                className="md:hidden p-2.5 bg-[#F8F9FA] text-[#202124] hover:bg-[#EAEAEA]/60 rounded-full border border-[#EAEAEA] active:scale-95 transition-all"
-              >
-                {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
-              </button>
-            </div>
-          </nav>
-
-          {/* Mobile Search Bar */}
-          <div className="md:hidden pb-3 flex items-center gap-2">
-            <VenueSearch
-              value={navSearchQuery}
-              onChange={setNavSearchQuery}
-              onSearch={handleNavbarSearch}
-            />
-            <CitySelector
-              selectedCity={navSelectedCity}
-              onSelectCity={setNavSelectedCity}
-            />
-          </div>
-        </div>
-
-        {/* Second Navbar Row: Category Navigation */}
-        <CategoryNavigation
-          activeCategory={searchParams?.get('category') || ''}
-          selectedCity={navSelectedCity}
-        />
-      </header>
+            )}
+          </header>
+        </>
+      )}
 
       {/* Mobile Menu Sidebar & Backdrop */}
       <AnimatePresence>
@@ -473,7 +635,7 @@ export default function Header() {
               >
                 <div className="flex items-center justify-between p-5 border-b border-slate-100 shrink-0">
                   <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center">
-                    <img src="/logo-nav.png" alt="PartyDial" className="w-[120px] h-auto object-contain" />
+                    <img src="/logo-nav-crisp.png" alt="PartyDial" width={120} height={38} className="h-9 w-auto object-contain" />
                   </Link>
                   <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all">
                     <X size={24} />
@@ -483,11 +645,20 @@ export default function Header() {
                 <div className="p-5 space-y-6 flex-1">
                   {/* Mobile Navigation Links */}
                   <div className="flex flex-col gap-2">
-                    <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
+                    <Link href="/" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
                        <Home size={18} className="text-slate-400 group-hover:text-pd-red transition-colors" /> Home
                     </Link>
-                    <Link href="/venues" onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
+                    <Link href="/venues" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
                        <Building2 size={18} className="text-slate-400 group-hover:text-pd-red transition-colors" /> Venues
+                    </Link>
+                    <Link href="/parties" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-rose-50 rounded-xl text-sm font-bold text-[#e11d48] transition-all">
+                       <Ticket size={18} className="text-[#e11d48]" /> Live Parties &amp; Passes
+                    </Link>
+                    <Link href="/host-party" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
+                       <LayoutGrid size={18} className="text-violet-600" /> Host Your Party
+                    </Link>
+                    <Link href="/my-tickets" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className="group flex items-center gap-3 p-4 bg-slate-50 rounded-xl text-sm font-bold text-slate-700 hover:text-pd-red transition-all">
+                       <Ticket size={18} className="text-slate-400 group-hover:text-pd-red transition-colors" /> My QR Tickets
                     </Link>
 
                   </div>

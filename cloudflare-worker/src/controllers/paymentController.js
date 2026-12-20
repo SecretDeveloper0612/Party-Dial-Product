@@ -93,7 +93,15 @@ export const verifyPayment = async (c) => {
     try {
       if (venueId) {
         const startDate = new Date();
-        const durationMonths = billingDuration === 'monthly' ? 1 : (billingDuration === 'halfYearly' || billingDuration === 'halfyear') ? 6 : 12;
+        const durationMonths =
+          billingDuration === 'monthly'
+            ? 1
+            : billingDuration === 'quarterly'
+            ? 3
+            : billingDuration === 'halfYearly' || billingDuration === 'halfyear'
+            ? 6
+            : 12;
+        const expiryDate = new Date(startDate);
         expiryDate.setMonth(expiryDate.getMonth() + durationMonths);
 
         let updatedBilling = typeof billingDetails === 'string' ? JSON.parse(billingDetails) : (billingDetails || {});

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Handshake, FileCheck, Shield, Award, CheckCircle2, ChevronRight, Zap, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
+import { Handshake, FileCheck, Shield, Award, CheckCircle2, ChevronRight, Zap, RefreshCw, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 
 const SectionHeader = ({ title, icon: Icon, color }: { title: string; icon: any; color: string }) => (
@@ -55,7 +55,7 @@ const PartnerAgreement = () => {
             className="flex items-center justify-center gap-6 mt-8"
           >
             <div className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-100 rounded-xl shadow-sm">
-              <Sparkles size={14} className="text-pd-pink" />
+              <Award size={14} className="text-pd-pink" />
               <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Partner Pro & Free Tiers</span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-100 rounded-xl shadow-sm">

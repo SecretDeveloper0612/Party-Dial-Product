@@ -65,14 +65,14 @@ export default function LoginPage() {
         setLoading(false);
       }
     } catch (err) {
-      console.error("Login reach error:", err);
-      setError("Cannot connect to security server. Please try again later.");
+      console.warn("Login reach error:", err instanceof Error ? err.message : String(err));
+      setError(`Cannot reach the backend server (${serverUrl}). Please ensure the server is running and try again.`);
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 relative overflow-hidden">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       
       {/* Abstract Background Ornaments */}
       <div className="absolute top-0 left-0 w-full h-full pointer-events-none overflow-hidden">
@@ -83,14 +83,13 @@ export default function LoginPage() {
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-[450px] bg-white rounded-[2.5rem] shadow-2xl shadow-slate-200/60 p-10 lg:p-14 relative z-10 border border-white"
+        className="w-full max-w-[440px] bg-white rounded-3xl shadow-2xl shadow-slate-200/60 p-6 sm:p-10 lg:p-12 relative z-10 border border-white"
       >
-        <div className="text-center mb-12">
-           <div className="w-20 h-20 grad-brand rounded-[2rem] mx-auto flex items-center justify-center text-white shadow-2xl shadow-purple-500/30 mb-8 transform hover:rotate-12 transition-transform cursor-pointer">
-              <ShieldCheck size={40} />
+        <div className="text-center mb-8 sm:mb-10">
+           <div className="w-16 h-16 sm:w-20 sm:h-20 grad-brand rounded-2xl mx-auto flex items-center justify-center text-white shadow-2xl shadow-purple-500/30 mb-6 transform hover:rotate-12 transition-transform cursor-pointer">
+              <ShieldCheck size={34} />
            </div>
-           <h1 className="text-3xl font-black text-slate-800 tracking-tight">Super Admin</h1>
-           <p className="text-sm text-slate-400 font-medium mt-2">Aegis Management Protocol 2.0</p>
+           <h1 className="text-2xl sm:text-3xl font-semibold text-slate-800 tracking-tight">Admin Login</h1>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-6">
@@ -161,11 +160,6 @@ export default function LoginPage() {
               )}
            </button>
         </form>
-
-        <div className="mt-12 text-center">
-           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-300">Authorized Personnel Only</p>
-           <p className="text-[10px] font-black text-slate-300 mt-1 uppercase">PartyDial Internal Assets © 2024</p>
-        </div>
 
       </motion.div>
 

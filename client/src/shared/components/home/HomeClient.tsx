@@ -1,0 +1,861 @@
+/* eslint-disable @next/next/no-img-element, react-hooks/exhaustive-deps */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+'use client';
+
+import Image from 'next/image';
+import Link from 'next/link';
+import HeroCarousel from '@/shared/components/home/HeroCarousel';
+import ExploreCategories from '@/shared/components/home/ExploreCategories';
+import HostYourOwnParty from '@/shared/components/home/HostYourOwnParty';
+import EventPlanningCarousel from '@/shared/components/home/EventPlanningCarousel';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
+import { getAppwriteImageUrl } from '@/shared/utils/image';
+import { motion, AnimatePresence, useInView } from 'framer-motion';
+import { Swiper, SwiperSlide } from 'swiper/react';
+import { Autoplay } from 'swiper/modules';
+import 'swiper/css';
+import 'swiper/css/autoplay';
+import {
+  Search,
+  MapPin,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  User,
+  LogOut,
+  Smartphone,
+  Menu,
+  X,
+  Users,
+  Calendar,
+  IndianRupee,
+  CheckCircle2,
+  Star,
+  Quote,
+  ShieldCheck,
+  Zap,
+  Clock,
+  ArrowRight,
+  Building2,
+  LayoutDashboard,
+  Heart,
+  Globe,
+  
+  Gift,
+  GlassWater,
+  PartyPopper,
+  Music,
+  Baby,
+  Smile,
+  Home as HomeIcon,
+  Camera,
+  Brush,
+  Cake
+} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import VenueCard from '@/shared/components/VenueCard';
+import MinimalVenueCard from '@/shared/components/MinimalVenueCard';
+import CustomDatePicker from '@/shared/components/CustomDatePicker';
+import { Venue } from '@/data/venues';
+
+const AnimatedCounter = ({ end, duration = 2000, suffix = "" }: { end: number, duration?: number, suffix?: string }) => {
+  const [count, setCount] = useState(0);
+  const ref = useRef(null);
+  const isInView = useInView(ref, { once: true, margin: "-10px 0px" });
+
+  useEffect(() => {
+    if (isInView) {
+      let startTimestamp: number | null = null;
+      const step = (timestamp: number) => {
+        if (!startTimestamp) startTimestamp = timestamp;
+        const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+        setCount(Math.floor(progress * end));
+        if (progress < 1) {
+          window.requestAnimationFrame(step);
+        }
+      };
+      window.requestAnimationFrame(step);
+    }
+  }, [isInView, end, duration]);
+
+  return <span ref={ref}>{count.toLocaleString()}{suffix}</span>;
+};
+
+// Helper to map capacity integer to range label
+const getCapacityLabel = (capacity: any) => {
+  const cap = parseInt(capacity);
+  if (cap === 2000) return "2000-5000";
+  if (cap === 1000) return "1000-2000";
+  if (cap === 500) return "500-1000";
+  if (cap === 200) return "200-500";
+  if (cap === 100) return "100-200";
+  if (cap === 50) return "50-100";
+  if (cap === 0) return "0-50";
+  if (cap === 5000) return "5000+";
+  return capacity?.toString() || "0";
+};
+
+export default function Home({ initialVenues = [] }: { initialVenues?: any[] } = {}) {
+  const locationRef = useRef<HTMLDivElement>(null);
+
+  // Form States
+  const [activeTab, setActiveTab] = useState<'standard' | 'ai'>('standard');
+  const [currentSlide, setCurrentSlide] = useState(0);
+
+  const heroImages = [
+    "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?q=80&w=2098&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?q=80&w=2069&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1532712938310-34cb3982ef74?q=80&w=2070&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&w=2069&auto=format&fit=crop"
+  ];
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % heroImages.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+  const [aiQuery, setAiQuery] = useState('');
+  
+  const [formData, setFormData] = useState({
+    eventType: '',
+    locations: [] as any[], // Changed from city: ''
+    date: '',
+    guests: ''
+  });
+
+  const [locationInput, setLocationInput] = useState('');
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [isLoadingLocations, setIsLoadingLocations] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [isEventDropdownOpen, setIsEventDropdownOpen] = useState(false);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [isGuestDropdownOpen, setIsGuestDropdownOpen] = useState(false);
+  const eventDropdownRef = useRef<HTMLDivElement>(null);
+  const datePickerContainerRef = useRef<HTMLDivElement>(null);
+  const guestDropdownRef = useRef<HTMLDivElement>(null);
+  const venueScrollRef = useRef<any>(null);
+  const haldwaniScrollRef = useRef<any>(null);
+  const ramnagarScrollRef = useRef<any>(null);
+  const categoriesScrollRef = useRef<any>(null);
+  const [isHoveringVenues, setIsHoveringVenues] = useState(false);
+  const [isHoveringCategories, setIsHoveringCategories] = useState(false);
+
+  // Drag states for Categories
+  const [isDraggingCats, setIsDraggingCats] = useState(false);
+  const [startXCats, setStartXCats] = useState(0);
+  const [scrollLeftCats, setScrollLeftCats] = useState(0);
+
+  // Drag states for Venues
+  const [isDraggingVenues, setIsDraggingVenues] = useState(false);
+  const [startXVenues, setStartXVenues] = useState(0);
+  const [scrollLeftVenues, setScrollLeftVenues] = useState(0);
+
+  // Fetch Location from Indian Post API
+  useEffect(() => {
+    const fetchLocations = async () => {
+      if (locationInput.length < 3) {
+        setSuggestions([]);
+        return;
+      }
+
+      // Special Case for Haldwani (263139) and nearby areas
+      if (locationInput === '263139') {
+        const customSuggestions = [
+          { display: 'Haldwani-263139', name: 'Haldwani', pincode: '263139', state: 'Uttarakhand' },
+          { display: 'Kathgodam-263126', name: 'Kathgodam', pincode: '263126', state: 'Uttarakhand' },
+          { display: 'Lalkuan-263131', name: 'Lalkuan', pincode: '263131', state: 'Uttarakhand' },
+          { display: 'Mukhani-263139', name: 'Mukhani', pincode: '263139', state: 'Uttarakhand' },
+          { display: 'Kaladhungi-263140', name: 'Kaladhungi', pincode: '263140', state: 'Uttarakhand' },
+          { display: 'Bhowali-263132', name: 'Bhowali', pincode: '263132', state: 'Uttarakhand' },
+          { display: 'Nainital-263001', name: 'Nainital', pincode: '263001', state: 'Uttarakhand' },
+          { display: 'Damuadhunga-263126', name: 'Damuadhunga', pincode: '263126', state: 'Uttarakhand' },
+          { display: 'Lamachaur-263139', name: 'Lamachaur', pincode: '263139', state: 'Uttarakhand' },
+          { display: 'Dahariya-263139', name: 'Dahariya', pincode: '263139', state: 'Uttarakhand' },
+          { display: 'Kamaluaganja-263139', name: 'Kamaluaganja', pincode: '263139', state: 'Uttarakhand' }
+        ];
+        setSuggestions(customSuggestions);
+        setIsLoadingLocations(false);
+        return;
+      }
+
+      setIsLoadingLocations(true);
+      try {
+        const isPincode = /^\d+$/.test(locationInput);
+        const url = isPincode
+          ? `https://api.postalpincode.in/pincode/${locationInput}`
+          : `https://api.postalpincode.in/postoffice/${locationInput}`;
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data[0].Status === 'Success') {
+          const offices = data[0].PostOffice;
+          const formattedSuggestions = offices
+            .filter((office: any) => office.State === 'Uttarakhand')
+            .map((office: any) => ({
+              display: `${office.Name}-${office.Pincode}`,
+              name: office.Name,
+              pincode: office.Pincode,
+              district: office.District,
+              state: office.State
+            }));
+
+          if (formattedSuggestions.length === 0 && offices.length > 0) {
+            setSuggestions([{ isError: true, message: 'Only Uttarakhand Pincodes allowed' }]);
+          } else {
+            const uniqueSuggestions = Array.from(new Set(formattedSuggestions.map((s: any) => s.display)))
+              .map(display => formattedSuggestions.find((s: any) => s.display === display));
+            setSuggestions(uniqueSuggestions);
+          }
+        } else {
+          setSuggestions([{ isError: true, message: 'No matching pincode found' }]);
+        }
+      } catch (error) {
+        console.error('Error fetching locations:', error);
+        setSuggestions([]);
+      } finally {
+        setIsLoadingLocations(false);
+      }
+    };
+
+    const debounceTimer = setTimeout(fetchLocations, 500);
+    return () => clearTimeout(debounceTimer);
+  }, [locationInput]);
+
+  // Close dropdown on scroll (Removed scroll listener to fix scroll lag)
+  useEffect(() => {
+    // Click outside already handles closing the dropdown
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (locationRef.current && !locationRef.current.contains(event.target as Node)) {
+        setShowSuggestions(false);
+      }
+      if (eventDropdownRef.current && !eventDropdownRef.current.contains(event.target as Node)) {
+        setIsEventDropdownOpen(false);
+      }
+      if (datePickerContainerRef.current && !datePickerContainerRef.current.contains(event.target as Node)) {
+        setIsDatePickerOpen(false);
+      }
+      if (guestDropdownRef.current && !guestDropdownRef.current.contains(event.target as Node)) {
+        setIsGuestDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const categories = [
+    { name: "Birthday Party", icon: <Gift size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.birthdayBalloons },
+    { name: "Wedding Events", icon: <Heart size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.weddingCeremony },
+    { name: "Pre-Wedding Events", icon: <PartyPopper size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.gardenVenue },
+    { name: "Anniversary Party", icon: <GlassWater size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.celebrationToast },
+    { name: "Corporate Events", icon: <Building2 size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.corporateHall },
+    { name: "Kitty Party", icon: <Users size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.banquetDining },
+    { name: "Family Functions", icon: <HomeIcon size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.partyHall },
+    { name: "Festival Parties", icon: <PartyPopper size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.festivalColors },
+    { name: "Social Gatherings", icon: <Users size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.cocktailLounge },
+    { name: "Kids Parties", icon: <Smile size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.birthdayBalloons },
+    { name: "Bachelor / Bachelorette Party", icon: <Music size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.djNightlife },
+    { name: "Housewarming Party", icon: <HomeIcon size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.poolResort },
+    { name: "Baby Shower", icon: <Baby size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.engagementFlorals },
+    { name: "Engagement Ceremony", icon: <Heart size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.engagementFlorals },
+    { name: "Entertainment / Theme Parties", icon: <Music size={16} strokeWidth={2.5} className="text-white" />, img: STOCK_PHOTOS.liveConcert }
+  ];
+
+  const mapServerVenue = (v: any) => ({
+    id: v.id || v.$id,
+    name: v.name || v.venueName || "Unnamed Venue",
+    location: v.location || v.area || v.landmark || v.city || "India",
+    city: v.city || "Unknown",
+    type: v.type || v.venueType || "Banquet Hall",
+    capacity: getCapacityLabel(v.capacity),
+    price: v.price && Number(v.price) > 0 ? `₹${v.price}` : "N/A",
+    rating: Number(v.rating) || 0,
+    reviews: Number(v.reviews) || 0,
+    verified: v.verified !== false,
+    popular: Boolean(v.popular),
+    bestValue: true,
+    isNew: false,
+    amenities: Array.isArray(v.amenities) ? v.amenities : [],
+    foodTypes: ["Veg", "Non-Veg"],
+    isPaid: Boolean(v.isPaid),
+    profileComplete: Boolean(v.name && v.img),
+    img: v.img || "",
+    canonicalPath: v.canonicalPath,
+  });
+
+  const [liveVenues, setLiveVenues] = useState<any[]>(() =>
+    Array.isArray(initialVenues) && initialVenues.length > 0
+      ? initialVenues.slice(0, 15).map(mapServerVenue)
+      : []
+  );
+  const [isLoadingVenues, setIsLoadingVenues] = useState(
+    !(Array.isArray(initialVenues) && initialVenues.length > 0)
+  );
+  const displayVenues = liveVenues;
+  const haldwaniVenues = displayVenues.filter((v: any) => v.city?.toLowerCase().includes('haldwani') || v.location?.city?.toLowerCase().includes('haldwani') || v.pincode === '263139' || v.location?.pincode === '263139' || v.pincode === 263139 || v.location?.pincode === 263139);
+  const ramnagarVenues = displayVenues.filter((v: any) => v.city?.toLowerCase().includes('ramnagar') || v.location?.city?.toLowerCase().includes('ramnagar') || v.pincode === '244715' || v.location?.pincode === '244715' || v.pincode === 244715 || v.location?.pincode === 244715);
+
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const fetchTopVenues = async () => {
+      try {
+        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
+        const response = await fetch(`${baseUrl}/venues?verified=true`, {
+          signal: AbortSignal.timeout(5000),
+        });
+        const result = await response.json();
+
+        if (result.status === 'success' && result.data) {
+          const allDocs = result.data;
+
+          // Calculate counts per category (for now using venueType as a proxy or just randomizing for demo if field missing)
+          const counts: Record<string, number> = {};
+          categories.forEach(cat => {
+            const matchCount = allDocs.filter((v: any) => {
+              // 1. Try to check the specific eventTypes field first (now that we have it from onboarding)
+              if (v.eventTypes) {
+                try {
+                  const types = typeof v.eventTypes === 'string' ? JSON.parse(v.eventTypes) : v.eventTypes;
+                  if (Array.isArray(types) && types.includes(cat.name)) return true;
+                } catch (e) { }
+              }
+
+              // 2. Fallback to name or description (legacy or if not filled)
+              return v.venueType === cat.name ||
+                (v.description && v.description.toLowerCase().includes(cat.name.toLowerCase()));
+            }).length;
+            counts[cat.name] = matchCount;
+          });
+          setCategoryCounts(counts);
+
+          const mapped = allDocs.map((doc: any) => ({
+            id: doc.$id,
+            name: doc.venueName || "Unnamed Venue",
+            location: doc.landmark || doc.city || "India",
+            city: doc.city || "Unknown",
+            type: doc.venueType || "Banquet Hall",
+            capacity: getCapacityLabel(doc.capacity),
+            price: doc.perPlateVeg ? `₹${doc.perPlateVeg}` : "N/A",
+            rating: parseFloat(doc.rating) || 0,
+            reviews: doc.totalReviews || 0,
+            verified: doc.isVerified || false,
+            popular: doc.status === 'active',
+            bestValue: true,
+            isNew: doc.$createdAt
+              ? (Date.now() - new Date(doc.$createdAt).getTime()) < 7 * 24 * 60 * 60 * 1000
+              : false,
+            amenities: (() => {
+              if (Array.isArray(doc.amenities)) return doc.amenities;
+              if (typeof doc.amenities === 'string' && doc.amenities.trim()) {
+                try {
+                  const parsed = JSON.parse(doc.amenities);
+                  if (Array.isArray(parsed)) return parsed;
+                } catch {
+                  return doc.amenities.split(',').map((s: string) => s.trim()).filter(Boolean);
+                }
+              }
+              return [];
+            })(),
+            foodTypes: ["Veg", "Non-Veg"],
+            isPaid: !!(doc.subscriptionPlan && doc.subscriptionPlan !== 'free' && doc.subscriptionPlan !== 'None' && doc.subscriptionPlan !== ''),
+            // profileComplete = has real name + at least one photo + valid capacity
+            profileComplete: (() => {
+              const hasName = !!(doc.venueName && doc.venueName.trim() && doc.venueName.trim() !== 'Unnamed Venue');
+              const hasCapacity = !!(doc.capacity && parseInt(doc.capacity) > 0);
+              let hasPhotos = false;
+              try {
+                const photos = typeof doc.photos === 'string' ? JSON.parse(doc.photos || '[]') : (doc.photos || []);
+                hasPhotos = Array.isArray(photos) && photos.length > 0;
+              } catch { hasPhotos = false; }
+              return hasName && hasPhotos && hasCapacity;
+            })(),
+            img: doc.photos ? (() => {
+              try {
+                const photos = typeof doc.photos === 'string' ? JSON.parse(doc.photos || '[]') : doc.photos;
+                const firstId = Array.isArray(photos) && photos.length > 0
+                  ? (typeof photos[0] === 'string' ? photos[0] : photos[0]?.id)
+                  : '';
+                return firstId ? getAppwriteImageUrl(firstId) : "";
+              } catch { return ""; }
+            })() : ""
+          }));
+
+          // "Top Venues Near You" — only venues with COMPLETE PROFILES (name + photos + capacity)
+          const weightedShuffle = (venues: any[]) =>
+            [...venues]
+              .map(v => ({ v, score: (v.rating || 0) + (v.reviews > 0 ? 100 : 0) + (v.isPaid ? 50 : 0) + Math.random() * 0.5 }))
+              .sort((a, b) => b.score - a.score)
+              .map(item => item.v);
+
+          // profileComplete = has real name + has photos + has capacity
+          let completeVenues = mapped.filter((v: any) => v.profileComplete === true);
+
+          // Fallback: If no venues meet the strict criteria (common in dev/testing), show all venues
+          if (completeVenues.length === 0) {
+            completeVenues = mapped;
+          }
+
+          // Prioritize Paid venues, then shuffle the rest
+          const finalVenues = weightedShuffle(completeVenues);
+          setLiveVenues(finalVenues.slice(0, 15)); // Show up to 15 venues in the new carousel
+        }
+      } catch (err) {
+        console.warn('Home: Failed to fetch live venues via backend:', err);
+      } finally {
+        setIsLoadingVenues(false);
+      }
+    };
+
+    if (Array.isArray(initialVenues) && initialVenues.length > 0) {
+      const t = setTimeout(fetchTopVenues, 3000);
+      return () => clearTimeout(t);
+    }
+    fetchTopVenues();
+  }, []);
+
+  const benefits = [
+    { name: "Verified Venues", desc: "Every venue on our list is personally verified.", icon: <ShieldCheck size={32} /> },
+    { name: "Instant Quotes", desc: "No more long wait times for price sheets.", icon: <Zap size={32} /> },
+    { name: "Best Price Guarantee", desc: "We ensure you get the most competitive rates.", icon: <IndianRupee size={32} /> },
+    { name: "Free Assistance", desc: "Our expert planners help you decide for free.", icon: <Star size={32} /> }
+  ];
+
+  const handleSearch = () => {
+    const params = new URLSearchParams();
+    if (formData.eventType) params.set('type', formData.eventType.toLowerCase().replace(/\s+/g, '-'));
+
+    if (formData.locations.length > 0) {
+      const locationString = formData.locations.map(l => l.display).join(',');
+      params.set('location', locationString);
+    } else if (locationInput) {
+      params.set('location', locationInput);
+    }
+
+    if (formData.guests) params.set('capacity', formData.guests);
+    if (formData.date) params.set('date', formData.date);
+
+    window.location.href = `/venues?${params.toString()}`;
+  };
+
+  const addLocation = (loc: any) => {
+    if (!formData.locations.find(l => l.display === loc.display)) {
+      setFormData({
+        ...formData,
+        locations: [...formData.locations, loc]
+      });
+    }
+    setLocationInput('');
+    setShowSuggestions(false);
+  };
+
+  const removeLocation = (display: string) => {
+    setFormData({
+      ...formData,
+      locations: formData.locations.filter(l => l.display !== display)
+    });
+  };
+
+
+
+  return (
+    <main className="min-h-screen bg-white">
+      {/* HERO SECTION */}
+      <HeroCarousel />
+
+      {/* EXPLORE BY CATEGORY */}
+      <ExploreCategories />
+        
+
+      {/* TOP VENUES NEAR YOU */}
+      <section className="py-24 px-6 lg:px-12 bg-slate-50">
+        <div className="max-w-[1600px] mx-auto">
+          <div className="flex flex-col md:flex-row items-center md:items-end justify-between mb-12 md:mb-16 gap-8 text-center md:text-left">
+            <div className="max-w-2xl">
+              <h2 className="text-4xl md:text-5xl font-semibold text-slate-900 mb-4 leading-none tracking-tight">
+                Top Venues <span className="pd-gradient-text block sm:inline px-1">Near You</span>
+              </h2>
+              <p className="text-slate-500 font-medium text-base md:text-lg">Personally verified luxury venues for your grand celebrations.</p>
+            </div>
+            <div className="flex items-center gap-4 w-full md:w-auto justify-center md:justify-end">
+              <div className="flex items-center gap-2 mr-2">
+                <button
+                  onClick={() => venueScrollRef.current?.slidePrev()}
+                  className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                  aria-label="Scroll Left"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  onClick={() => venueScrollRef.current?.slideNext()}
+                  className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                  aria-label="Scroll Right"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </div>
+              <Link href="/venues" prefetch={false}>
+                <button className="group w-full sm:w-auto relative overflow-hidden rounded-2xl bg-white px-8 py-4 text-xs font-black uppercase tracking-[0.2em] text-slate-800 transition-all hover:shadow-lg hover:shadow-pd-pink/10 border border-slate-200 hover:border-pd-pink/30">
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    View All
+                    <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
+                  </span>
+                  <div className="absolute inset-0 bg-linear-to-r from-pd-pink/5 to-pd-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                </button>
+              </Link>
+            </div>
+          </div>
+
+          <Swiper
+            onSwiper={(swiper) => (venueScrollRef.current = swiper)}
+            slidesPerView="auto"
+            spaceBetween={32}
+            grabCursor={true}
+            className="pb-10 px-6"
+          >
+            {isLoadingVenues ? (
+              [1,2,3,4,5].map(i => (
+                <SwiperSlide key={i} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-[420px]">
+                  <div className="w-full h-full bg-slate-200 animate-pulse rounded-[1.5rem]" />
+                </SwiperSlide>
+              ))
+            ) : displayVenues.map((venue, i) => (
+              <SwiperSlide key={venue.id} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-auto self-stretch flex flex-col">
+                <VenueCard venue={venue} index={i} isPremium={venue.isPaid} />
+              </SwiperSlide>
+            ))}
+          </Swiper>
+        </div>
+      </section>
+
+      {/* HOST YOUR OWN PARTY */}
+      <HostYourOwnParty />
+
+      {/* PLAN A WEDDING, BIRTHDAY OR BIG EVENT SLIDER */}
+      <EventPlanningCarousel />
+
+      {/* BEST VENUES IN HALDWANI */}
+      {(isLoadingVenues || haldwaniVenues.length > 0) && (
+        <section className="py-24 px-6 lg:px-12 bg-white">
+          <div className="max-w-[1600px] mx-auto">
+            <div className="flex flex-col md:flex-row items-center md:items-end justify-between mb-12 md:mb-16 gap-8 text-center md:text-left">
+              <div className="max-w-2xl">
+                <h2 className="text-4xl md:text-5xl font-semibold text-slate-900 mb-4 leading-none tracking-tight">
+                  Best Venues in <span className="pd-gradient-text block sm:inline px-1">Haldwani</span>
+                </h2>
+                <p className="text-slate-500 font-medium text-base md:text-lg">Discover the most sought-after celebration spaces in the city of Haldwani.</p>
+              </div>
+              <div className="flex items-center gap-4 w-full md:w-auto justify-center md:justify-end">
+                <div className="flex items-center gap-2 mr-2">
+                  <button
+                    onClick={() => haldwaniScrollRef.current?.slidePrev()}
+                    className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                    aria-label="Scroll Left"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                  <button
+                    onClick={() => haldwaniScrollRef.current?.slideNext()}
+                    className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                    aria-label="Scroll Right"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </div>
+                <Link href="/venues/haldwani" prefetch={false}>
+                  <button className="group w-full sm:w-auto relative overflow-hidden rounded-2xl bg-slate-50 px-8 py-4 text-xs font-black uppercase tracking-[0.2em] text-slate-800 transition-all hover:shadow-lg hover:shadow-pd-pink/10 border border-slate-200 hover:border-pd-pink/30">
+                    <span className="relative z-10 flex items-center justify-center gap-2">
+                      View All
+                      <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
+                    </span>
+                    <div className="absolute inset-0 bg-linear-to-r from-pd-pink/5 to-pd-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  </button>
+                </Link>
+              </div>
+            </div>
+
+            <Swiper
+              onSwiper={(swiper) => (haldwaniScrollRef.current = swiper)}
+              slidesPerView="auto"
+              spaceBetween={32}
+              grabCursor={true}
+              className="pb-10 px-6"
+            >
+              {isLoadingVenues ? (
+              [1,2,3,4,5].map(i => (
+                <SwiperSlide key={i} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-[420px]">
+                  <div className="w-full h-full bg-slate-200 animate-pulse rounded-[1.5rem]" />
+                </SwiperSlide>
+              ))
+            ) : haldwaniVenues.map((venue: any, i: number) => (
+                <SwiperSlide key={venue.id} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-auto self-stretch flex flex-col">
+                  <MinimalVenueCard venue={venue} index={i} isPremium={venue.isPaid} />
+                </SwiperSlide>
+              ))}
+            </Swiper>
+          </div>
+        </section>
+      )}
+
+      {/* BEST VENUES IN RAMNAGAR */}
+      {(isLoadingVenues || ramnagarVenues.length > 0) && (<section className="py-24 px-6 lg:px-12 bg-slate-50">
+        <div className="max-w-[1600px] mx-auto">
+          <div className="flex flex-col md:flex-row items-center md:items-end justify-between mb-12 md:mb-16 gap-8 text-center md:text-left">
+            <div className="max-w-2xl">
+              <h2 className="text-4xl md:text-5xl font-semibold text-slate-900 mb-4 leading-none tracking-tight">
+                Best Venues in <span className="pd-gradient-text block sm:inline px-1">Ramnagar</span>
+              </h2>
+              <p className="text-slate-500 font-medium text-base md:text-lg">Discover the most sought-after celebration spaces in the city of Ramnagar.</p>
+            </div>
+            <div className="flex items-center gap-4 w-full md:w-auto justify-center md:justify-end">
+              <div className="flex items-center gap-2 mr-2">
+                <button
+                  onClick={() => ramnagarScrollRef.current?.slidePrev()}
+                  className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                  aria-label="Scroll Left"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  onClick={() => ramnagarScrollRef.current?.slideNext()}
+                  className="w-12 h-12 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-pd-red hover:border-pd-red/20 hover:shadow-lg transition-all active:scale-90"
+                  aria-label="Scroll Right"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </div>
+              <Link href="/venues/ramnagar" prefetch={false}>
+                <button className="group w-full sm:w-auto relative overflow-hidden rounded-2xl bg-white px-8 py-4 text-xs font-black uppercase tracking-[0.2em] text-slate-800 transition-all hover:shadow-lg hover:shadow-pd-pink/10 border border-slate-200 hover:border-pd-pink/30">
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    View All
+                    <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
+                  </span>
+                  <div className="absolute inset-0 bg-linear-to-r from-pd-pink/5 to-pd-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                </button>
+              </Link>
+            </div>
+          </div>
+
+          <Swiper
+            onSwiper={(swiper) => (ramnagarScrollRef.current = swiper)}
+            slidesPerView="auto"
+            spaceBetween={32}
+            grabCursor={true}
+            className="pb-10 px-6"
+          >
+            {isLoadingVenues ? (
+              [1,2,3,4,5].map(i => (
+                <SwiperSlide key={i} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-[420px]">
+                  <div className="w-full h-full bg-slate-200 animate-pulse rounded-[1.5rem]" />
+                </SwiperSlide>
+              ))
+            ) : ramnagarVenues.map((venue: any, i: number) => (
+              <SwiperSlide key={venue.id} className="!w-full sm:!w-[320px] md:!w-[340px] lg:!w-[340px] xl:!w-[360px] !h-auto self-stretch flex flex-col">
+                <MinimalVenueCard venue={venue} index={i} isPremium={venue.isPaid} />
+              </SwiperSlide>
+            ))}
+          </Swiper>
+        </div>
+      </section>)}
+
+      {/* TESTIMONIALS - PREMIUM WHITE EDITION */}
+      <section className="py-32 bg-slate-50 relative overflow-hidden">
+        {/* Soft Background Blurs */}
+        <div className="absolute -top-[20%] -right-[10%] w-[600px] h-[600px] bg-[radial-gradient(circle,rgba(236,72,153,0.05)_0%,transparent_70%)] rounded-full blur-3xl transform-gpu pointer-events-none" />
+        <div className="absolute -bottom-[20%] -left-[10%] w-[600px] h-[600px] bg-[radial-gradient(circle,rgba(59,130,246,0.05)_0%,transparent_70%)] rounded-full blur-3xl transform-gpu pointer-events-none" />
+
+        <div className="max-w-7xl mx-auto px-6 mb-24 text-center relative z-10">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+          >
+            <h2 className="text-4xl md:text-6xl font-semibold text-slate-900 mb-6 tracking-tighter leading-none">
+              Happy <br className="md:hidden" />
+              <span className="text-transparent bg-clip-text bg-linear-to-r from-pd-pink via-purple-500 to-pd-blue drop-shadow-sm px-2">
+                Celebrators
+              </span>
+            </h2>
+            <p className="text-slate-400 uppercase tracking-[0.4em] font-black text-[10px] md:text-xs">Real stories from our valued clients</p>
+          </motion.div>
+        </div>
+
+        {/* Style to force linear smooth scrolling for CSS Marquee */}
+        <style dangerouslySetInnerHTML={{
+          __html: `
+          @keyframes marquee {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+          }
+          @keyframes marquee-reverse {
+            0% { transform: translateX(-50%); }
+            100% { transform: translateX(0); }
+          }
+          .animate-marquee {
+            animation: marquee 30s linear infinite;
+          }
+          .animate-marquee-reverse {
+            animation: marquee-reverse 30s linear infinite;
+          }
+          .testimonials-row:hover .animate-marquee,
+          .testimonials-row:hover .animate-marquee-reverse {
+            animation-play-state: paused;
+          }
+        `}} />
+
+        {/* Marquee Container with Gradient Mask */}
+        <div className="relative flex flex-col overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)] pb-10 gap-6 md:gap-8">
+
+          {/* Row 1 - Scrolling Left */}
+          <div className="w-full testimonials-row overflow-hidden flex">
+            <div className="flex animate-marquee min-w-max gap-6 md:gap-8 pr-6 md:pr-8">
+              {[...Array(2)].map((_, arrayIndex) => [
+                { name: "Rahul Malhotra", text: "PartyDial made our wedding planning so much easier! We received 5 quotes within 2 hours and booked a beautiful palace.", avatar: "https://randomuser.me/api/portraits/men/18.jpg" },
+                { name: "Sneha Kapoor", text: "As a corporate event planner, I need quick responses. PartyDial delivered! Found an amazing rooftop venue for our team's meet.", avatar: "https://randomuser.me/api/portraits/women/20.jpg" },
+                { name: "Amit Verma", text: "Found the perfect banquet hall for my son's 1st birthday. The zero brokerage promise is real – we saved a lot!", avatar: "https://randomuser.me/api/portraits/men/24.jpg" },
+                { name: "Priya Sharma", text: "The aesthetic of the venues I found through PartyDial was incredible. Perfect for my content and within budget!", avatar: "https://randomuser.me/api/portraits/women/45.jpg" },
+                { name: "Vikram Singh", text: "Professional service and transparent pricing. No hidden costs. Best platform for premium venue discovery.", avatar: "https://randomuser.me/api/portraits/men/63.jpg" }
+              ].map((t, i) => (
+                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[400px] shrink-0">
+                  <div className="w-full h-full min-h-[220px] bg-white rounded-2xl p-6 md:p-7 border border-slate-200/70 shadow-[0_4px_24px_rgb(0,0,0,0.03)] relative group hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl hover:shadow-pd-pink/10 hover:border-pd-pink/30 whitespace-normal flex flex-col justify-between cursor-grab active:cursor-grabbing overflow-hidden">
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-linear-to-r from-pd-pink via-purple-500 to-pd-blue opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="absolute top-5 right-6 opacity-15 group-hover:opacity-35 group-hover:text-pd-pink transition-all duration-300 pointer-events-none">
+                      <Quote size={36} fill="currentColor" className="text-slate-300 group-hover:text-pd-pink" />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-1 text-amber-400 text-xs tracking-widest mb-3.5 select-none">
+                        ★★★★★
+                      </div>
+                      <p className="text-slate-600 font-normal leading-relaxed text-sm md:text-[15px] select-none relative z-10">
+                        &ldquo;{t.text}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-4 mt-5 border-t border-slate-100 relative z-10">
+                      <div className="w-9 h-9 rounded-full bg-linear-to-br from-pd-pink/15 to-purple-500/15 text-pd-pink font-bold text-sm flex items-center justify-center shrink-0 border border-pd-pink/20">
+                        {t.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-900 text-sm tracking-tight truncate">{t.name}</h4>
+                        <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Verified Client</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )))}
+            </div>
+          </div>
+
+          {/* Row 2 - Scrolling Right */}
+          <div className="w-full testimonials-row overflow-hidden flex">
+            <div className="flex animate-marquee-reverse min-w-max gap-6 md:gap-8 pr-6 md:pr-8">
+              {[...Array(2)].map((_, arrayIndex) => [
+                { name: "Neha Gupta", role: "Anniversary Celebration", text: "Booked a resort for our 10th anniversary. The options provided were exactly what we had in mind. Flawless experience!", avatar: "6" },
+                { name: "Karan Desai", role: "Event Organizer", text: "I regularly use PartyDial for my clients. The interface is smooth, and the venues listed are verified. It saves me days of research.", avatar: "7" },
+                { name: "Anjali Rao", role: "Pre-Wedding Shoot", text: "Finding an aesthetic venue for our shoot was tough until we used PartyDial. Directly connected with the owner and booked it!", avatar: "8" },
+                { name: "Sameer Khan", role: "Startup Founder", text: "Hosted our product launch party at a venue found here. The direct pricing feature helped us stay well within our bootstrap budget.", avatar: "9" },
+                { name: "Pooja Mehta", role: "Baby Shower", text: "Everything from finding the venue to booking was completely hassle-free. Absolutely highly recommend PartyDial to anyone!", avatar: "10" }
+              ].map((t, i) => (
+                <div key={`${arrayIndex}-${i}`} className="w-[320px] md:w-[400px] shrink-0">
+                  <div className="w-full h-full min-h-[220px] bg-white rounded-2xl p-6 md:p-7 border border-slate-200/70 shadow-[0_4px_24px_rgb(0,0,0,0.03)] relative group hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl hover:shadow-pd-blue/10 hover:border-pd-blue/30 whitespace-normal flex flex-col justify-between cursor-grab active:cursor-grabbing overflow-hidden">
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-linear-to-r from-pd-blue via-purple-500 to-pd-pink opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="absolute top-5 right-6 opacity-15 group-hover:opacity-35 group-hover:text-pd-blue transition-all duration-300 pointer-events-none">
+                      <Quote size={36} fill="currentColor" className="text-slate-300 group-hover:text-pd-blue" />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-1 text-amber-400 text-xs tracking-widest mb-3.5 select-none">
+                        ★★★★★
+                      </div>
+                      <p className="text-slate-600 font-normal leading-relaxed text-sm md:text-[15px] select-none relative z-10">
+                        &ldquo;{t.text}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-4 mt-5 border-t border-slate-100 relative z-10">
+                      <div className="w-9 h-9 rounded-full bg-linear-to-br from-pd-blue/15 to-purple-500/15 text-pd-blue font-bold text-sm flex items-center justify-center shrink-0 border border-pd-blue/20">
+                        {t.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-900 text-sm tracking-tight truncate">{t.name}</h4>
+                        <p className="text-[10px] font-bold text-pd-blue uppercase tracking-wider truncate">{t.role}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ SECTION */}
+      <section className="py-24 px-6 bg-slate-50 border-t border-slate-100">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-semibold text-slate-900 mb-4">Got <span className="pd-gradient-text px-1">Questions?</span></h2>
+            <div className="w-20 h-1.5 bg-pd-red mx-auto rounded-full mb-6"></div>
+            <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Everything you need to know about planning your next event</p>
+          </div>
+
+          <div className="space-y-4">
+            {[
+              { q: "How does PartyDial help me find the right venue?", a: "We match you with the best venues based on your event type, guest count, and budget. You receive real-time quotes and can compare amenities and pricing instantly." },
+              { q: "Is there any charge for using PartyDial services?", a: "No, PartyDial is completely free for event organizers. We connect you directly with venues without any brokerage or hidden convenience fees." },
+              { q: "Are the venues on PartyDial personally verified?", a: "Yes, our team personally visits and verifies each venue for quality standards, amenities, and credibility before listing them on our platform." },
+              { q: "How soon will I receive quotes for my requirement?", a: "Most users receive their first set of personalized quotes within 30-60 minutes of submitting their requirements." },
+              { q: "Can I book a site visit through the platform?", a: "Absolutely! Once you receive a quote you like, you can directly message the venue manager or request a free site visit through our 'Help Desk'." }
+            ].map((faq, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.4, delay: i * 0.1 }}
+                className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-pd-soft transition-shadow"
+              >
+                <button
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  className="w-full text-left px-8 py-7 flex items-center justify-between group"
+                >
+                  <span className="font-semibold text-slate-700 text-base group-hover:text-pd-red transition-colors pr-8 leading-tight">{faq.q}</span>
+                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all ${openFaq === i ? 'bg-pd-red text-white -rotate-180' : 'bg-slate-50 text-slate-400 group-hover:bg-pd-red group-hover:text-white'}`}>
+                    <ChevronDown size={18} />
+                  </div>
+                </button>
+                <AnimatePresence>
+                  {openFaq === i && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.3, ease: "easeInOut" }}
+                    >
+                      <div className="px-8 pb-7 border-t border-slate-50 pt-6">
+                        <p className="text-slate-500 font-medium leading-relaxed  border-l-4 border-pd-red/20 pl-6">{faq.a}</p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+
+
+
+
+
+    </main>
+  );
+}

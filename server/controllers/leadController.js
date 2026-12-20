@@ -3,6 +3,7 @@ const { ID, Query } = require('node-appwrite');
 const { sendLeadNotificationEmail, sendBulkLeadNotificationEmail } = require('../utils/emailService');
 const axios = require('axios');
 const { isVenueEligible, getBucketLabel } = require('../utils/paxMatcher');
+const { isBelow100Plan, isWeddingCategoryLead, checkSubscriptionEligibility } = require('../services/leadDistributionService');
 
 /**
  * Distribute leads bulk logic
@@ -34,7 +35,7 @@ exports.distributeLeads = async (req, res) => {
             if (!pincode) {
                 return res.status(400).json({ status: 'error', message: 'Pincode is required for automatic distribution' });
             }
-            const userList = await users.list();
+            const userList = await users.list([Query.limit(500)]);
             targetEmployees = userList.users.filter(user => {
                 const prefs = user.prefs || {};
                 const isEmployee = prefs.role === 'BDE' || prefs.role === 'Sales' || prefs.role === 'Manager' || 
@@ -256,6 +257,93 @@ exports.distributeLeadsToVenues = async (req, res) => {
             return res.status(400).json({ status: 'error', message: 'No leads provided' });
         }
 
+        // Unified Auto Set-of-3 Engine routing for GSheet & bulk venue distribution
+        try {
+            const { getPolicy, listBatches } = require('../utils/leadAutoDistStore');
+            if (getPolicy().autoModeEnabled !== false) {
+                const { dispatchAutoLeadBatch } = require('../services/autoLeadEngine');
+                const existingBatches = listBatches();
+                const batchResults = [];
+                let totalDistributed = 0;
+                let unmatched = 0;
+                let skippedDuplicates = 0;
+                for (const leadData of leads) {
+                    const cleanPhone = (leadData.phone || '').toString().replace(/[^0-9]/g, '').slice(-10);
+                    if (!cleanPhone) continue;
+
+                    const leadEventDate = String(leadData.eventDate || '').trim();
+                    const leadEventType = String(leadData.eventType || 'Event').trim().toLowerCase();
+                    const isDupBatch = existingBatches.some((b) => {
+                        const bPhone = String(b.leadSnapshot?.phone || '').replace(/[^0-9]/g, '').slice(-10);
+                        const bDate = String(b.leadSnapshot?.eventDate || '').trim();
+                        const bType = String(b.leadSnapshot?.eventType || '').trim().toLowerCase();
+                        return bPhone === cleanPhone && bDate === leadEventDate && bType === leadEventType;
+                    });
+                    if (isDupBatch) {
+                        skippedDuplicates += 1;
+                        continue;
+                    }
+
+                    try {
+                        const existingDb = await databases.listDocuments(
+                            DATABASE_ID,
+                            LEADS_COLLECTION_ID,
+                            [Query.equal('phone', cleanPhone), Query.limit(1)]
+                        );
+                        if (existingDb.total > 0) {
+                            skippedDuplicates += 1;
+                            continue;
+                        }
+                    } catch {
+                        // Continue if phone index lookup is unavailable
+                    }
+
+                    const rawPax = String(leadData.pax || leadData.guests || '0');
+                    const guestsNum = rawPax.includes('-')
+                        ? (parseInt(rawPax.split('-').pop(), 10) || 0)
+                        : rawPax.includes('+')
+                            ? (parseInt(rawPax.replace('+', ''), 10) || 5000)
+                            : (parseInt(rawPax, 10) || 0);
+                    const pin = (leadData.pincode || filterPincode || '').toString().trim();
+                    const resBatch = await dispatchAutoLeadBatch({
+                        name: leadData.name || 'Customer',
+                        phone: cleanPhone,
+                        email: leadData.email || '',
+                        eventType: leadData.eventType || 'Event',
+                        guests: guestsNum,
+                        eventDate: leadData.eventDate || '',
+                        budget: leadData.budget || '',
+                        city: leadData.city || '',
+                        location: leadData.city || pin || '',
+                        locations: leadData.city ? [leadData.city] : [],
+                        pincode: pin,
+                        pincodes: pin ? [pin] : [],
+                        notes: leadData.notes || 'GSheet Sync (Set-of-3 Auto Engine)',
+                        leadSource: 'GSheet Sync'
+                    });
+                    if (resBatch.status === 'success') {
+                        totalDistributed += resBatch.matchCount;
+                    } else {
+                        unmatched += 1;
+                    }
+                    batchResults.push({
+                        lead: leadData.name,
+                        pincode: pin,
+                        batchId: resBatch.batchId,
+                        assignedTo: (resBatch.eligibleVenues || []).map(v => v.venueName).join(', ') || 'Unmatched (Queued)',
+                        set1Count: resBatch.matchCount
+                    });
+                }
+                return res.status(200).json({
+                    status: 'success',
+                    message: `Processed ${leads.length} lead(s) via Sets-of-3 Engine: Set 1 delivered to ${totalDistributed} venue slots, Skipped duplicates: ${skippedDuplicates}, Unmatched: ${unmatched}.`,
+                    data: batchResults
+                });
+            }
+        } catch (autoErr) {
+            console.warn('[distributeLeadsToVenues] Auto engine notice:', autoErr.message);
+        }
+
         const stats = { distributed: 0, skipped: 0, noVenues: 0 };
         const results = [];
 
@@ -285,6 +373,14 @@ exports.distributeLeadsToVenues = async (req, res) => {
                 const hasPaidPlan = v.subscriptionPlan && v.subscriptionPlan !== 'free';
                 if (!hasPaidPlan) return false;
 
+                // Exclude wedding category leads and >100 PAX inquiries for Below-100 PAX plans
+                const guestStr = String(leadData.pax || leadData.guests || '0');
+                const guestMaxNum = parseInt(guestStr.split('-').pop()) || 0;
+                if (isBelow100Plan(v)) {
+                    if (isWeddingCategoryLead(leadData.eventType)) return false;
+                    if (guestMaxNum > 100) return false;
+                }
+
                 // 1. STRICT Pincode Check
                 const leadPin = (leadPincode || "").toString().trim();
                 const venuePincodes = (v.pincode || "").toString().split(',').map(p => p.trim()).filter(p => p);
@@ -294,7 +390,6 @@ exports.distributeLeadsToVenues = async (req, res) => {
                 // 2. PAX Bucket Capacity Check
                 // Venue's capacity bucket must be >= lead's required bucket.
                 // E.g. Lead PAX "100-200" → only venues with capacity 200+ are eligible.
-                const guestStr = String(leadData.pax || leadData.guests || '0');
                 const eligible = isVenueEligible(v.capacity, guestStr);
                 if (!eligible) {
                     console.log(`  ❌ GSheet: ${v.venueName} bucket ${getBucketLabel(v.capacity)} too small for "${guestStr}"`);
@@ -561,11 +656,33 @@ const performGSheetSync = async (sheetUrl, pincodeFilter = null) => {
     const lines = csvData.split(/\r?\n/).filter(line => line.trim());
     if (lines.length <= 1) return { status: 'success', message: 'Sheet is empty', leads: [] };
 
-    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const parseCsvLine = (row) => {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+        for (let idx = 0; idx < row.length; idx++) {
+            const ch = row[idx];
+            if (ch === '"') {
+                if (inQuotes && row[idx + 1] === '"') {
+                    current += '"';
+                    idx++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (ch === ',' && !inQuotes) {
+                result.push(current.trim());
+                current = '';
+            } else {
+                current += ch;
+            }
+        }
+        result.push(current.trim());
+        return result;
+    };
+
+    const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase());
     const leads = lines.slice(1).map(line => {
-        // More robust CSV splitting using regex to handle quoted commas
-        const values = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
-        const cleanValues = values.map(v => v.replace(/^"|"$/g, '').trim());
+        const cleanValues = parseCsvLine(line);
         
         const lead = {};
         // Map headers to fields
@@ -697,7 +814,7 @@ exports.processPublicInquiry = async (req, res) => {
         const extraNotes = notes || eventDetails || '';
         const notesStr = `${finalLeadSource} | Event Date: ${eventDate || 'N/A'} | Location: ${locationInput} | Guests: ${requestedGuests}${extraNotes ? ' | ' + extraNotes : ''}`;
 
-        // 2. Delegate to authoritative Smart Lead Distribution Engine
+        // 2. Delegate to authoritative Smart Lead Distribution Engine (Sets-of-3 Auto Engine)
         const { distributeEventInquiry } = require('../services/leadDistributionService');
         const distributionResult = await distributeEventInquiry({
             name,
@@ -706,6 +823,8 @@ exports.processPublicInquiry = async (req, res) => {
             eventType,
             guests: requestedGuests,
             eventDate: eventDate || '',
+            budget: req.body.budget || req.body.estimatedBudget || '',
+            city: req.body.city || '',
             location: locationInput,
             locations: locArray.length > 0 ? locArray : [locationInput],
             pincode: leadPincode,
@@ -980,8 +1099,12 @@ exports.redistributeOldLeads = async (req, res) => {
                 continue;
             }
 
-            // 3. Find matching venues using PAX bucket + pincode
+            // 3. Find matching venues using PAX bucket + pincode + plan exclusions
             const matchingVenues = allVenues.filter(v => {
+                if (isBelow100Plan(v)) {
+                    if (isWeddingCategoryLead(lead.eventType)) return false;
+                    if (guestsNum > 100) return false;
+                }
                 const venuePincodes = (v.pincode || '').toString().split(',').map(p => p.trim()).filter(p => p);
                 if (!venuePincodes.includes(leadPincode)) return false;
                 return isVenueEligible(v.capacity, guestStr);
@@ -1205,7 +1328,12 @@ exports.submitGeneralInquiry = async (req, res) => {
         const inquiryId = `INQ-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
         const createdAt = new Date().toISOString();
 
-        const parsedGuests = parseInt(String(guestCapacity).split('-')[0], 10) || 0;
+        const guestStr = String(guestCapacity || '0').trim();
+        const parsedGuests = guestStr.includes('-')
+            ? (parseInt(guestStr.split('-').pop(), 10) || 0)
+            : guestStr.includes('+')
+                ? (parseInt(guestStr.replace('+', ''), 10) || 5000)
+                : (parseInt(guestStr, 10) || 0);
         const notesText = `InquiryID: ${inquiryId} | Type: general | UserID: ${userId} | Date: ${eventDate} | Budget: ${budget || 'Any'} | Pincodes: ${validPincodes.join(', ')}${requirementNotes ? ` | Notes: ${requirementNotes}` : ''}`;
 
         // 1. Save master inquiry in Appwrite LEADS_COLLECTION_ID
@@ -1226,57 +1354,96 @@ exports.submitGeneralInquiry = async (req, res) => {
             }
         );
 
-        // 2. Fetch venues matching ONLY the explicitly selected pincodes
-        let matchedVenues = [];
+        // 2. Route General Inquiry through Set-of-3 Auto Lead Engine when enabled
+        let distributedCount = 0;
+        let autoBatchId = '';
+        let set1Venues = [];
+        let handledByAutoEngine = false;
         try {
-            const venueRes = await databases.listDocuments(
-                DATABASE_ID,
-                VENUES_COLLECTION_ID,
-                [Query.equal('pincode', validPincodes), Query.limit(100)]
-            );
-            matchedVenues = (venueRes.documents || []).filter(
-                (v) =>
-                    v.status !== 'inactive' &&
-                    v.isActive !== false &&
-                    (v.isPaid === true ||
-                        (v.plan && String(v.plan).toLowerCase() !== 'free') ||
-                        v.subscriptionStatus === 'active')
-            );
-        } catch (venueErr) {
-            console.error('Error querying venues by pincode:', venueErr);
+            const { getPolicy } = require('../utils/leadAutoDistStore');
+            if (getPolicy().autoModeEnabled !== false) {
+                const { dispatchAutoLeadBatch } = require('../services/autoLeadEngine');
+                const batchRes = await dispatchAutoLeadBatch({
+                    inquiryId,
+                    name: customerName,
+                    phone: customerPhone,
+                    email: customerEmail || '',
+                    eventType,
+                    guests: parsedGuests,
+                    eventDate,
+                    budget: budget || '',
+                    city: req.body.city || '',
+                    location: validPincodes.join(', '),
+                    locations: validPincodes,
+                    pincode: validPincodes[0] || '',
+                    pincodes: validPincodes,
+                    notes: notesText,
+                    leadSource: 'General Inquiry'
+                });
+                handledByAutoEngine = true;
+                distributedCount = batchRes.matchCount || 0;
+                autoBatchId = batchRes.batchId || '';
+                set1Venues = batchRes.eligibleVenues || [];
+            }
+        } catch (autoErr) {
+            console.warn('[submitGeneralInquiry] Auto engine fallback:', autoErr.message);
         }
 
-        // 3. Create distribution lead records for each matched venue
-        let distributedCount = 0;
-        for (const venue of matchedVenues) {
+        if (!handledByAutoEngine) {
+            // Legacy fallback: Fetch venues matching ONLY the explicitly selected pincodes
+            let matchedVenues = [];
             try {
-                await databases.createDocument(
+                const venueRes = await databases.listDocuments(
                     DATABASE_ID,
-                    LEADS_COLLECTION_ID,
-                    ID.unique(),
-                    {
-                        venueId: venue.$id,
-                        name: customerName,
-                        phone: customerPhone,
-                        email: customerEmail || '',
-                        eventType,
-                        guests: parsedGuests,
-                        notes: `${notesText} | Venue: ${venue.name || venue.venueName || venue.$id} (${venue.pincode || ''})`,
-                        status: 'New',
-                        createdAt,
-                    }
+                    VENUES_COLLECTION_ID,
+                    [Query.equal('pincode', validPincodes), Query.limit(100)]
                 );
-                distributedCount += 1;
-            } catch (distErr) {
-                console.error(`Failed to distribute lead to venue ${venue.$id}:`, distErr);
+                matchedVenues = (venueRes.documents || []).filter(
+                    (v) =>
+                        v.status !== 'inactive' &&
+                        v.isActive !== false &&
+                        (v.isPaid === true ||
+                            (v.plan && String(v.plan).toLowerCase() !== 'free') ||
+                            v.subscriptionStatus === 'active') &&
+                        !(isBelow100Plan(v) && (isWeddingCategoryLead(eventType) || parsedGuests > 100))
+                );
+            } catch (venueErr) {
+                console.error('Error querying venues by pincode:', venueErr);
+            }
+
+            // 3. Create distribution lead records for each matched venue
+            for (const venue of matchedVenues) {
+                try {
+                    await databases.createDocument(
+                        DATABASE_ID,
+                        LEADS_COLLECTION_ID,
+                        ID.unique(),
+                        {
+                            venueId: venue.$id,
+                            name: customerName,
+                            phone: customerPhone,
+                            email: customerEmail || '',
+                            eventType,
+                            guests: parsedGuests,
+                            notes: `${notesText} | Venue: ${venue.name || venue.venueName || venue.$id} (${venue.pincode || ''})`,
+                            status: 'New',
+                            createdAt,
+                        }
+                    );
+                    distributedCount += 1;
+                } catch (distErr) {
+                    console.error(`Failed to distribute lead to venue ${venue.$id}:`, distErr);
+                }
             }
         }
 
         return res.status(201).json({
             status: 'success',
             inquiryId,
+            batchId: autoBatchId,
             inquiryType: 'general',
             matchedVenuesCount: distributedCount,
+            set1Venues,
             eventType,
             guestCapacity,
             eventDate,
@@ -1324,22 +1491,21 @@ exports.submitDedicatedInquiry = async (req, res) => {
         let venuePincode = '';
         try {
             const venueDoc = await databases.getDocument(DATABASE_ID, VENUES_COLLECTION_ID, targetVenueId);
-            if (venueDoc) {
-                const isPaidVenue =
-                    venueDoc.isPaid === true ||
-                    (venueDoc.plan && String(venueDoc.plan).toLowerCase() !== 'free') ||
-                    venueDoc.subscriptionStatus === 'active';
-                if (!isPaidVenue || venueDoc.status === 'inactive' || venueDoc.isActive === false) {
-                    return res.status(403).json({
-                        status: 'error',
-                        message: 'This venue is not currently eligible to receive direct leads. Please submit a General Inquiry instead.',
-                    });
-                }
-                resolvedVenueName = venueDoc.name || venueDoc.venueName || venueName;
-                venuePincode = venueDoc.pincode || '';
+            const eligibility = checkSubscriptionEligibility(venueDoc);
+            if (!eligibility.isEligible || venueDoc.status === 'inactive' || venueDoc.isActive === false) {
+                return res.status(403).json({
+                    status: 'error',
+                    message: 'This venue is not currently eligible to receive direct leads. Please submit a General Inquiry instead.',
+                });
             }
+            resolvedVenueName = venueDoc.name || venueDoc.venueName || venueName;
+            venuePincode = venueDoc.pincode || '';
         } catch (venueErr) {
             console.error(`Target venue lookup failed for ${targetVenueId}:`, venueErr);
+            return res.status(venueErr?.code === 404 ? 404 : 400).json({
+                status: 'error',
+                message: 'Target venue could not be found.',
+            });
         }
 
         await databases.createDocument(
@@ -1379,5 +1545,74 @@ exports.submitDedicatedInquiry = async (req, res) => {
     } catch (error) {
         console.error('Error in submitDedicatedInquiry:', error);
         return res.status(500).json({ status: 'error', message: error.message });
+    }
+};
+
+exports.updateLeadStatus = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status, name, email, phone, eventType, notes, priority, city, venueId } = req.body || {};
+        if (!id) {
+            return res.status(400).json({ status: 'error', message: 'Lead ID is required.' });
+        }
+
+        const patch = {};
+        if (status !== undefined) patch.status = String(status);
+        if (name !== undefined) patch.name = String(name);
+        if (email !== undefined) patch.email = String(email);
+        if (phone !== undefined) patch.phone = String(phone);
+        if (eventType !== undefined) patch.eventType = String(eventType);
+        if (notes !== undefined) patch.notes = String(notes);
+        if (priority !== undefined) patch.priority = String(priority);
+        if (city !== undefined) patch.city = String(city);
+        if (venueId !== undefined) patch.venueId = String(venueId);
+
+        if (Object.keys(patch).length === 0) {
+            return res.status(400).json({ status: 'error', message: 'No fields provided to update.' });
+        }
+
+        const updated = await databases.updateDocument(
+            DATABASE_ID,
+            LEADS_COLLECTION_ID,
+            id,
+            patch
+        );
+
+        return res.status(200).json({ status: 'success', data: updated });
+    } catch (error) {
+        console.error('Error updating lead:', error);
+        return res.status(error.code || 500).json({ status: 'error', message: error.message });
+    }
+};
+
+exports.createCrmLead = async (req, res) => {
+    try {
+        const { name, phone, email, eventType, status, city, notes, venueId } = req.body || {};
+        if (!name || !phone) {
+            return res.status(400).json({ status: 'error', message: 'Name and phone are required.' });
+        }
+
+        const doc = await databases.createDocument(
+            DATABASE_ID,
+            LEADS_COLLECTION_ID,
+            ID.unique(),
+            {
+                venueId: venueId || 'CRM_MANUAL',
+                name: String(name),
+                phone: String(phone),
+                email: String(email || ''),
+                eventType: String(eventType || 'Wedding'),
+                guests: 0,
+                city: String(city || ''),
+                notes: String(notes || ''),
+                status: String(status || 'New'),
+                createdAt: new Date().toISOString(),
+            }
+        );
+
+        return res.status(201).json({ status: 'success', data: doc });
+    } catch (error) {
+        console.error('Error creating CRM lead:', error);
+        return res.status(error.code || 500).json({ status: 'error', message: error.message });
     }
 };

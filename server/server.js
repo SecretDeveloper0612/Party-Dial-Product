@@ -55,12 +55,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Apply rate limiters
-app.use('/api', apiLimiter);
-app.use('/api/auth', authLimiter);
-app.use('/api/users/login', authLimiter); // if there is a specific login route
-
-// Routes
+// CORS must run before rate limiters so preflight OPTIONS and 429 responses include CORS headers
 const allowedOrigins = [
   'https://partner.partydial.com',
   'https://admin.partydial.com',
@@ -76,21 +71,47 @@ const allowedOrigins = [
   'http://localhost:5173'
 ];
 
+const extraAllowedOrigins = String(process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin) || extraAllowedOrigins.includes(origin)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && (host === 'partydial.com' || host.endsWith('.partydial.com'))) {
+      return true;
+    }
+    if (process.env.NODE_ENV !== 'production' && (host === 'localhost' || host === '127.0.0.1')) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps)
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1 || origin.includes('partydial.com')) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
-    } else {
-      console.log('CORS blocked origin:', origin);
-      return callback(null, true); // Temporarily allow all in production to debug
     }
+    console.warn('CORS blocked origin:', origin);
+    return callback(new Error('Not allowed by CORS'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-with']
 }));
+
+// Apply rate limiters after CORS
+app.use('/api', apiLimiter);
+app.use('/api/auth', authLimiter);
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
@@ -121,6 +142,9 @@ app.use('/api/access', accessRoutes);
 app.use('/api/quotations', quotationRoutes);
 app.use('/api/support', require('./routes/supportRoutes'));
 app.use('/api/claims', require('./routes/claimAppwriteRoutes'));
+app.use('/api/party-bookings', require('./routes/partyBookingRoutes'));
+app.use('/api/seo', require('./routes/seoRoutes'));
+app.use('/api/blogs', require('./routes/blogRoutes'));
 app.get('/api/config', configController.getPublicConfig);
 
 // Optional: Fallback for undefined routes

@@ -7,7 +7,6 @@ import {
   Building2, 
   Settings, 
   LayoutDashboard,
-  Target,
   Users,
   ChevronDown,
   Layout,
@@ -26,9 +25,11 @@ import {
   ShieldCheck,
   CreditCard,
   X,
-  Receipt,
   TrendingUp,
-  LifeBuoy
+  LifeBuoy,
+  Ticket,
+  ClipboardList,
+  BookOpen
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -44,29 +45,23 @@ const menuGroups = [
     items: [
       { icon: Building2, label: "Venue Management", path: "/venues" },
       { icon: CheckSquare, label: "Approve Listings", path: "/approvals" },
+      { icon: Ticket, label: "Host Your Party", path: "/parties" },
+      { icon: ClipboardList, label: "Paid Venue Intake", path: "/paid-venues-intake" },
     ]
   },
   {
     category: "Lead Management",
     items: [
-      { icon: Target, label: "Lead Distribution", path: "/lead-distribution" },
-      { icon: Target, label: "Lead Dist. (Venues)", path: "/lead-distribution-venues" },
-      { icon: Target, label: "Manual Dist. (Venues)", path: "/manual-leads-distribution" },
+      { icon: GitGraph, label: "Auto Sets of 3 & Policy", path: "/auto-lead-distribution" },
       { icon: Table, label: "Lead Matrix", path: "/crm/leads" },
-      { icon: FileText, label: "Price Leads", path: "/price-leads" },
-      { icon: CheckCircle, label: "Venue Leads Check", path: "/venue-leads" },
+      { icon: CheckCircle, label: "Venue Leads & Sets", path: "/venue-leads" },
     ]
   },
   {
     category: "Finance & Billing",
     items: [
-      { icon: TrendingUp, label: "Billing Overview", path: "/billing/overview" },
       { icon: FileText, label: "Quotations", path: "/billing/quotations" },
-      { icon: Receipt, label: "Invoices", path: "/billing/invoices" },
       { icon: CreditCard, label: "Payment Logs", path: "/billing/payments" },
-      { icon: PieChart, label: "Financial Reports", path: "/billing/reports" },
-      { icon: Zap, label: "Coupon System", path: "/billing/coupons" },
-      { icon: ShieldCheck, label: "Manual Access", path: "/billing/access" },
     ]
   },
   {
@@ -77,7 +72,8 @@ const menuGroups = [
       { icon: GitGraph, label: "Team Structure", path: "/team-tree" },
       { icon: LifeBuoy, label: "Support Tickets", path: "/support-tickets" },
       { icon: Building2, label: "Listing Venues", path: "/listing-venues" },
-      { icon: ShieldCheck, label: "Claims & Verification", path: "/claims-verification" },
+      { icon: TrendingUp, label: "SEO Manager", path: "/seo" },
+      { icon: BookOpen, label: "SEO Blogs", path: "/blogs" },
     ]
   }
 ];
@@ -91,16 +87,28 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const [user, setUser] = useState<any>(null);
 
-  useEffect(() => {
+  const syncSessionUser = () => {
     const sessionStr = localStorage.getItem("party_admin_session");
     if (sessionStr) {
       try {
         const session = JSON.parse(sessionStr);
-        setUser(session.user);
+        setUser(session.user || null);
       } catch (e) {
         console.error("Sidebar user parse error", e);
       }
+    } else {
+      setUser(null);
     }
+  };
+
+  useEffect(() => {
+    syncSessionUser();
+    window.addEventListener("party_admin_session_updated", syncSessionUser);
+    window.addEventListener("storage", syncSessionUser);
+    return () => {
+      window.removeEventListener("party_admin_session_updated", syncSessionUser);
+      window.removeEventListener("storage", syncSessionUser);
+    };
   }, []);
 
   // Close sidebar on route change (mobile)
@@ -121,32 +129,28 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       const role = user?.prefs?.role;
       if (role === "Super Admin") return true;
       if (item.label === "Dashboard") return true;
-      if (role === "BDE" && item.label === "Lead Distribution") return false;
 
       const moduleMap: Record<string, string> = {
-         "Billing Overview": "Billing",
          "Quotations": "Billing",
-         "Invoices": "Billing",
          "Payment Logs": "Billing",
-         "Financial Reports": "Billing",
-         "Coupon System": "Billing",
-         "Manual Access": "Billing",
          "Venue Management": "Venues",
          "Approve Listings": "Approvals",
-         "Lead Distribution": "Leads",
-         "Lead Dist. (Venues)": "Leads",
-         "Manual Dist. (Venues)": "Leads",
+         "Host Your Party": "Venues",
+         "Paid Venue Intake": "Venues",
+         "Auto Sets of 3 & Policy": "Leads",
          "Lead Matrix": "Leads",
-         "Price Leads": "Leads",
-         "Venue Leads Check": "Leads",
+         "Venue Leads & Sets": "Leads",
          "Plan Management": "Settings",
          "User & Role Management": "Users",
          "Team Structure": "Users",
-         "Support Tickets": "Settings"
+         "Support Tickets": "Settings",
+         "Listing Venues": "Venues",
+         "SEO Manager": "Settings",
+         "SEO Blogs": "Settings"
       };
       
       const requiredModule = moduleMap[item.label];
-      return moduleAccess.includes(requiredModule);
+      return Boolean(requiredModule && moduleAccess.includes(requiredModule));
     });
     
     return { ...group, items: filteredItems };
@@ -168,7 +172,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed left-0 top-0 h-screen w-[var(--sidebar-w)] bg-white flex flex-col z-[60] border-r border-slate-100 shadow-sm overflow-hidden transition-transform duration-300 font-sans",
+        "fixed left-0 top-0 h-[100dvh] w-[min(82vw,var(--sidebar-w))] lg:w-[var(--sidebar-w)] bg-white flex flex-col z-[60] border-r border-slate-100 shadow-sm overflow-hidden transition-transform duration-300 font-sans",
         // Mobile: off-screen by default, slide in when open
         "translate-x-[-100%] lg:translate-x-0",
         isOpen && "translate-x-0"
@@ -181,7 +185,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                alt="PartyDial Logo" 
                className="h-9 w-auto rounded-lg object-contain shadow-sm"
              />
-             <span className="font-bold text-slate-800 text-lg tracking-tight">Admin</span>
+             <span className="font-semibold text-slate-800 text-lg tracking-tight">Admin</span>
           </Link>
           {/* Close button — mobile only */}
           <button
@@ -217,7 +221,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             {filteredMenuGroups.map((group, groupIdx) => (
               <div key={groupIdx}>
                 {group.category !== "Main" && (
-                  <h3 className="px-6 text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+                  <h3 className="px-6 text-[10px] font-medium uppercase tracking-widest text-slate-400 mb-2">
                     {group.category}
                   </h3>
                 )}
@@ -236,11 +240,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                           )}
                         >
                           <span className={cn(
-                            "flex-1 flex items-center gap-4",
-                            isActive ? "text-[#b66dff]" : "text-slate-500"
+                            "flex-1 flex items-center gap-3.5",
+                            isActive ? "text-[#9d50bb]" : "text-slate-600"
                           )}>
-                            <item.icon size={18} strokeWidth={isActive ? 2.5 : 2} />
-                            <span className="font-semibold text-sm">{item.label}</span>
+                            <item.icon size={17} strokeWidth={isActive ? 2 : 1.75} />
+                            <span className={cn("text-[13.5px]", isActive ? "font-semibold" : "font-normal")}>{item.label}</span>
                           </span>
                           
                           {isActive && <div className="w-1.5 h-1.5 rounded-full bg-[#b66dff]" />}
@@ -276,7 +280,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center group-hover/logout:bg-rose-100 transition-colors shrink-0">
                 <LogOut size={16} />
              </div>
-             <span className="text-xs font-semibold uppercase tracking-widest">Terminate Session</span>
+             <span className="text-xs font-medium tracking-wide">Sign Out</span>
           </button>
         </div>
       </aside>

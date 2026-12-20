@@ -1,0 +1,39 @@
+// Verified real Unsplash photography URLs across all venue, category, and party themes (WebP optimized).
+export const STOCK_PHOTOS = {
+  royalBallroom:
+    'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  palaceHotel:
+    'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  poolResort:
+    'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  gardenVenue:
+    'https://images.unsplash.com/photo-1532712938310-34cb3982ef74?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  cocktailLounge:
+    'https://images.unsplash.com/photo-1470337458703-46ad1756a187?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  banquetDining:
+    'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  partyHall:
+    'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  weddingCeremony:
+    'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  engagementFlorals:
+    'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  birthdayBalloons:
+    'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  celebrationToast:
+    'https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  festivalColors:
+    'https://images.unsplash.com/photo-1467307983825-619715426c70?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  liveConcert:
+    'https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  djNightlife:
+    'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  stageLights:
+    'https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  corporateHall:
+    'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  cateringBuffet:
+    'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1200&q=75&fm=webp',
+  inquiryConcierge:
+    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1000&q=75&fm=webp',
+} as const;

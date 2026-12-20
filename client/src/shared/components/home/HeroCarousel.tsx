@@ -1,23 +1,26 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay, Pagination, Navigation } from 'swiper/modules';
+import { Autoplay, Navigation } from 'swiper/modules';
 import type { Swiper as SwiperType } from 'swiper';
-import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight, ShieldCheck } from 'lucide-react';
 
 import 'swiper/css';
-import 'swiper/css/pagination';
 import 'swiper/css/navigation';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
 
 export interface HeroSlideData {
   id: string;
+  tag: string;
   headline: string;
   description: string;
   ctaText: string;
   ctaHref: string;
+  secondaryText: string;
+  secondaryHref: string;
   image: string;
   alt: string;
 }
@@ -25,151 +28,216 @@ export interface HeroSlideData {
 const HERO_SLIDES: HeroSlideData[] = [
   {
     id: 'slide-1',
-    headline: 'Find the Perfect Venue for Your Special Day',
-    description:
-      'Discover beautiful venues for weddings, celebrations and unforgettable moments.',
+    tag: 'Verified Venues • Zero Brokerage',
+    headline: 'Find & Book Verified Venues',
+    description: 'Compare banquet halls, resorts, lawns & rooftops with direct quotes.',
     ctaText: 'Explore Venues',
     ctaHref: '/venues',
-    image: '/venues/palace-hotel.png',
-    alt: 'Luxury wedding palace hotel venue',
+    secondaryText: 'Free Quotes',
+    secondaryHref: '/event-inquiry',
+    image: STOCK_PHOTOS.palaceHotel,
+    alt: 'Luxury hotel and banquet venue',
   },
   {
     id: 'slide-2',
-    headline: 'Your Dream Wedding Starts Here',
-    description:
-      'Explore stunning wedding venues and find the perfect place to celebrate.',
-    ctaText: 'Explore Wedding Venues',
-    ctaHref: '/venues?category=Wedding%20Venues',
-    image: '/venues/royal-ballroom.png',
-    alt: 'Grand royal ballroom wedding venue',
+    tag: 'Instant QR Passes',
+    headline: 'Host Parties & Sell Passes',
+    description: 'Launch live parties in minutes with custom tickets & bank payouts.',
+    ctaText: 'Host a Party',
+    ctaHref: '/host-party',
+    secondaryText: 'Live Parties',
+    secondaryHref: '/parties',
+    image: STOCK_PHOTOS.cocktailLounge,
+    alt: 'Warm celebration lounge and hosted party atmosphere',
   },
   {
     id: 'slide-3',
-    headline: 'Celebrate Every Moment, Your Way',
-    description:
-      'From birthdays to anniversaries, discover spaces made for special memories.',
-    ctaText: 'Find Your Venue',
-    ctaHref: '/venues?category=Birthday%20Venues',
-    image: '/venues/rooftop.png',
-    alt: 'Elegant rooftop celebration venue',
+    tag: 'Verified Hosts',
+    headline: 'Discover Live Parties Near You',
+    description: 'Book verified passes for DJ nights, mixers & curated house parties.',
+    ctaText: 'Browse Parties',
+    ctaHref: '/parties',
+    secondaryText: 'My Tickets',
+    secondaryHref: '/my-tickets',
+    image: STOCK_PHOTOS.celebrationToast,
+    alt: 'Guests toasting at a live celebration',
   },
   {
     id: 'slide-4',
-    headline: 'The Perfect Space for Every Celebration',
-    description:
-      'Discover banquet halls, farmhouses, resorts and more in your city.',
-    ctaText: 'Discover Now',
-    ctaHref: '/venues?category=Banquet%20Halls',
-    image: '/venues/garden.png',
-    alt: 'Outdoor marriage garden and farmhouse venue',
+    tag: 'Weddings • Birthdays • Corporate',
+    headline: 'Grand Spaces for Every Event',
+    description: 'Wedding lawns, birthday lounges & corporate venues matched to your budget.',
+    ctaText: 'Wedding Venues',
+    ctaHref: '/venues/uttarakhand/wedding-venues',
+    secondaryText: 'Plan With Us',
+    secondaryHref: '/event-inquiry',
+    image: STOCK_PHOTOS.royalBallroom,
+    alt: 'Grand royal ballroom decorated for weddings and events',
   },
 ];
 
 export default function HeroCarousel() {
   const swiperRef = useRef<SwiperType | null>(null);
+  const isMountedRef = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   return (
     <section
       aria-label="Featured Venues"
-      className="w-full bg-white pt-4 pb-6 md:pt-6 md:pb-8"
+      className="w-full bg-white px-3.5 pt-3 pb-3 sm:p-0 sm:pb-6"
     >
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
-        <div className="relative rounded-[24px] overflow-hidden shadow-[0_12px_36px_-10px_rgba(0,0,0,0.14)] border border-[#EAEAEA] group">
-          <Swiper
-            modules={[Autoplay, Pagination, Navigation]}
-            onSwiper={(swiper) => {
-              swiperRef.current = swiper;
-            }}
-            onSlideChange={(swiper) => {
-              setActiveIndex(swiper.realIndex);
-            }}
-            autoplay={{
-              delay: 5000,
-              disableOnInteraction: false,
-              pauseOnMouseEnter: true,
-            }}
-            loop
-            speed={650}
-            className="w-full h-[260px] sm:h-[300px] md:h-[340px] lg:h-[360px]"
-          >
-            {HERO_SLIDES.map((slide, idx) => (
-              <SwiperSlide key={slide.id} className="relative w-full h-full">
-                <Image
-                  src={slide.image}
-                  alt={slide.alt}
-                  fill
-                  priority={idx === 0}
-                  sizes="(max-width: 768px) 100vw, 1280px"
-                  className="object-cover"
-                />
-                {/* Subtle dark overlay for crisp text readability */}
-                <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/15" />
+      <div className="relative w-full overflow-hidden bg-slate-950 rounded-2xl sm:rounded-none shadow-sm sm:shadow-none">
+        <Swiper
+          modules={[Autoplay, Navigation]}
+          onSwiper={(swiper) => {
+            swiperRef.current = swiper;
+          }}
+          onSlideChange={(swiper) => {
+            if (!isMountedRef.current) return;
+            setActiveIndex(swiper.realIndex);
+          }}
+          autoplay={{
+            delay: 5500,
+            disableOnInteraction: false,
+            pauseOnMouseEnter: true,
+          }}
+          loop
+          speed={650}
+          className="w-full h-[185px] sm:h-[270px] md:h-[300px] lg:h-[330px]"
+        >
+          {HERO_SLIDES.map((slide, idx) => (
+            <SwiperSlide key={slide.id} className="relative w-full h-full">
+              <Image
+                src={slide.image}
+                alt={slide.alt}
+                fill
+                priority={idx === 0}
+                sizes="100vw"
+                className="object-cover"
+              />
+              {/* Smooth gradient overlay for clean readability */}
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-slate-950/20 sm:bg-gradient-to-r sm:from-slate-950/90 sm:via-slate-950/55 sm:to-transparent" />
 
-                {/* Left / Bottom-Left Content */}
-                <div className="relative z-10 h-full flex flex-col justify-end md:justify-center px-6 pb-12 sm:px-10 md:px-14 lg:px-16 max-w-2xl">
-                  <h1
-                    className="text-2xl sm:text-3xl md:text-4xl lg:text-[42px] font-bold text-white leading-[1.15] tracking-tight mb-3"
-                    style={{ fontFamily: 'Poppins, sans-serif' }}
-                  >
-                    {slide.headline}
-                  </h1>
-                  <p className="text-sm sm:text-base text-white/90 font-normal leading-relaxed mb-5 max-w-lg">
+              {/* Clean text container */}
+              <div className="relative z-10 h-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 flex flex-col justify-end sm:justify-center pb-5 sm:pb-8">
+                <div className="max-w-xl">
+                  <div className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-medium text-rose-300 tracking-wide uppercase mb-1 sm:mb-2">
+                    <ShieldCheck size={12} className="text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span>{slide.tag}</span>
+                  </div>
+
+                  {idx === 0 ? (
+                    <h1
+                      className="text-[19px] sm:text-3xl lg:text-[38px] font-semibold text-white leading-[1.18] tracking-tight mb-1 sm:mb-2"
+                      style={{ fontFamily: 'Poppins, sans-serif' }}
+                    >
+                      {slide.headline}
+                    </h1>
+                  ) : (
+                    <h2
+                      className="text-[19px] sm:text-3xl lg:text-[38px] font-semibold text-white leading-[1.18] tracking-tight mb-1 sm:mb-2"
+                      style={{ fontFamily: 'Poppins, sans-serif' }}
+                    >
+                      {slide.headline}
+                    </h2>
+                  )}
+
+                  <p className="text-[11px] sm:text-sm text-slate-200/90 font-normal leading-snug mb-3 sm:mb-4 max-w-md line-clamp-1 sm:line-clamp-2">
                     {slide.description}
                   </p>
-                  <div>
+
+                  <div className="flex items-center gap-3.5 sm:gap-4">
                     <Link
                       href={slide.ctaHref}
-                      className="inline-flex items-center gap-2 bg-[#e11d48] hover:bg-[#be123c] text-white text-sm font-semibold px-6 py-3 rounded-full shadow-md hover:shadow-lg transition-all duration-200 active:scale-[0.98]"
+                      prefetch={false}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[34px] sm:min-h-[42px] bg-[#e11d48] hover:bg-[#be123c] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-1.5 sm:py-2 rounded-full shadow-md shadow-rose-950/30 transition-all active:scale-[0.98]"
                     >
                       <span>{slide.ctaText}</span>
-                      <ArrowRight size={16} />
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href={slide.secondaryHref}
+                      prefetch={false}
+                      className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-white/90 hover:text-white underline underline-offset-4 decoration-white/40 transition-colors sm:no-underline sm:px-4 sm:py-2 sm:min-h-[42px] sm:rounded-full sm:bg-white/15 sm:hover:bg-white/25 sm:backdrop-blur-md sm:border sm:border-white/25"
+                    >
+                      {slide.secondaryText}
                     </Link>
                   </div>
                 </div>
-              </SwiperSlide>
-            ))}
-          </Swiper>
+              </div>
+            </SwiperSlide>
+          ))}
+        </Swiper>
 
-          {/* Left / Right Navigation Arrows (Desktop) */}
-          <button
-            type="button"
-            onClick={() => swiperRef.current?.slidePrev()}
-            aria-label="Previous slide"
-            className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-[#202124] items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-          >
-            <ChevronLeft size={20} />
-          </button>
-          <button
-            type="button"
-            onClick={() => swiperRef.current?.slideNext()}
-            aria-label="Next slide"
-            className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-[#202124] items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-          >
-            <ChevronRight size={20} />
-          </button>
+        {/* Desktop Overlaid Bottom Control Strip */}
+        <div className="hidden sm:block absolute bottom-4 inset-x-0 z-20 pointer-events-none">
+          <div className="max-w-7xl mx-auto px-8 lg:px-12 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-1.5 pointer-events-auto">
+              {HERO_SLIDES.map((slide, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    onClick={() => swiperRef.current?.slideToLoop(idx)}
+                    aria-label={`Go to slide ${idx + 1}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      isActive
+                        ? 'w-7 bg-[#e11d48]'
+                        : 'w-2 bg-white/55 hover:bg-white'
+                    }`}
+                  />
+                );
+              })}
+            </div>
 
-          {/* Centered Pagination Dots */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
-            {HERO_SLIDES.map((slide, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => swiperRef.current?.slideToLoop(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  aria-current={isActive ? 'true' : undefined}
-                  className={`h-2.5 rounded-full transition-all duration-300 ${
-                    isActive
-                      ? 'w-7 bg-[#e11d48]'
-                      : 'w-2.5 bg-white/65 hover:bg-white'
-                  }`}
-                />
-              );
-            })}
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => swiperRef.current?.slidePrev()}
+                aria-label="Previous slide"
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white text-white hover:text-slate-900 backdrop-blur-md border border-white/25 flex items-center justify-center transition-all"
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => swiperRef.current?.slideNext()}
+                aria-label="Next slide"
+                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white text-white hover:text-slate-900 backdrop-blur-md border border-white/25 flex items-center justify-center transition-all"
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
+      </div>
+
+      {/* Mobile Dots Outside Card for Clean Visual Hierarchy */}
+      <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2.5">
+        {HERO_SLIDES.map((slide, idx) => {
+          const isActive = idx === activeIndex;
+          return (
+            <button
+              key={`mob-${slide.id}`}
+              type="button"
+              onClick={() => swiperRef.current?.slideToLoop(idx)}
+              aria-label={`Go to slide ${idx + 1}`}
+              aria-current={isActive ? 'true' : undefined}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                isActive ? 'w-5 bg-[#e11d48]' : 'w-1.5 bg-slate-300'
+              }`}
+            />
+          );
+        })}
       </div>
     </section>
   );

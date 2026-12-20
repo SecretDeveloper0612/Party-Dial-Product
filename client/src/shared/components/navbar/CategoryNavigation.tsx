@@ -2,23 +2,25 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronDown } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { buildCleanCategoryUrl, slugify } from '@/shared/utils/seo-utils';
 
 export interface CategoryNavItem {
   label: string;
   slug: string;
-  hasDropdown?: boolean;
 }
 
 const CATEGORY_ITEMS: CategoryNavItem[] = [
-  { label: 'Wedding Venues', slug: 'Wedding Venues', hasDropdown: true },
-  { label: 'Banquet Halls', slug: 'Banquet Halls', hasDropdown: true },
-  { label: 'Marriage Gardens', slug: 'Marriage Gardens' },
-  { label: 'Farmhouses', slug: 'Farmhouses' },
-  { label: 'Hotels & Resorts', slug: 'Hotels & Resorts', hasDropdown: true },
-  { label: 'Birthday Venues', slug: 'Birthday Venues' },
-  { label: 'Party Halls', slug: 'Party Halls' },
-  { label: 'Corporate Venues', slug: 'Corporate Venues' },
+  { label: 'All Venues', slug: '' },
+  { label: 'Banquet Halls', slug: 'banquet-halls' },
+  { label: 'Wedding Venues', slug: 'wedding-venues' },
+  { label: 'Marriage Gardens', slug: 'marriage-gardens' },
+  { label: 'Hotels & Resorts', slug: 'hotels-resorts' },
+  { label: 'Farmhouses', slug: 'farmhouses' },
+  { label: 'Cafes & Restaurants', slug: 'cafes-restaurants' },
+  { label: 'Rooftops & Lounges', slug: 'rooftops-lounges' },
+  { label: 'Birthday Party Venues', slug: 'birthday-party-venues' },
+  { label: 'Corporate Event Venues', slug: 'corporate-event-venues' },
 ];
 
 interface CategoryNavigationProps {
@@ -30,36 +32,41 @@ export default function CategoryNavigation({
   activeCategory = '',
   selectedCity = '',
 }: CategoryNavigationProps) {
+  const pathname = usePathname();
+  const pathSegments = (pathname || '').split('/').filter(Boolean);
+  const currentRouteCategorySlug =
+    pathSegments.length >= 2 ? pathSegments[1].toLowerCase() : '';
+
   return (
     <div className="w-full bg-white border-t border-[#EAEAEA]/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8">
         <nav
           aria-label="Venue Categories"
-          className="flex items-center gap-6 lg:gap-8 overflow-x-auto scrollbar-hide py-2.5"
+          className="flex items-center justify-start lg:justify-between gap-5 lg:gap-4 overflow-x-auto scrollbar-hide py-2.5"
         >
           {CATEGORY_ITEMS.map((item) => {
-            const isActive =
-              activeCategory.toLowerCase() === item.slug.toLowerCase();
-            const href = selectedCity
-              ? `/venues?category=${encodeURIComponent(item.slug)}&city=${encodeURIComponent(selectedCity)}`
-              : `/venues?category=${encodeURIComponent(item.slug)}`;
+            const isAllVenues = item.slug === '';
+            const isActive = isAllVenues
+              ? pathname === '/venues' && !activeCategory
+              : currentRouteCategorySlug === item.slug ||
+                slugify(activeCategory) === item.slug;
+
+            const href = isAllVenues
+              ? '/venues'
+              : buildCleanCategoryUrl(item.slug, selectedCity);
+
             return (
               <Link
-                key={item.slug}
+                key={item.label}
                 href={href}
-                className={`group relative flex items-center gap-1 text-[13px] font-medium whitespace-nowrap py-1 transition-colors duration-200 ${
+                prefetch={false}
+                className={`group relative flex items-center text-[13px] font-medium whitespace-nowrap py-1.5 transition-colors duration-200 ${
                   isActive
                     ? 'text-[#e11d48] font-semibold'
                     : 'text-[#202124] hover:text-[#e11d48]'
                 }`}
               >
                 <span>{item.label}</span>
-                {item.hasDropdown && (
-                  <ChevronDown
-                    size={13}
-                    className="text-[#777777] group-hover:text-[#e11d48] transition-colors"
-                  />
-                )}
                 <span
                   className={`absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#e11d48] transition-transform duration-200 origin-left ${
                     isActive

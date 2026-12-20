@@ -4,20 +4,20 @@ import PricingPage from './page';
 export const metadata: Metadata = {
   title: 'Pricing & Membership Plans for Venues | PartyDial Partner',
   description:
-    'Join PartyDial with zero booking commission. Compare Monthly, Half-Yearly, and Annual membership plans starting from ₹3,000/month. Unlimited verified event customer inquiries delivered instantly to your inbox.',
+    'Join PartyDial with zero booking commission. Plans for Cafes & Restaurants below 100 PAX at ₹4,999/month and Resorts, Hotels & Banquets above 100 PAX at ₹7,999/month — billed Quarterly, Half-Yearly, or Yearly.',
   keywords: [
     'PartyDial pricing',
     'venue partner plans',
     'banquet hall lead generation',
-    'wedding venue promotion',
-    'party hall listing subscription',
+    'cafe and restaurant event leads',
+    'resort and hotel venue promotion',
     'zero commission venue platform',
     'event leads India'
   ],
   openGraph: {
     title: 'PartyDial Partner Pricing — Zero Commission Venue Lead Platform',
     description:
-      'Unlimited verified customer leads for banquet halls, farmhouses, and party venues. Plans starting at ₹3,000/mo.',
+      'Verified customer leads for Cafes & Restaurants (<100 PAX) at ₹4,999/mo and Resorts, Hotels & Venues (>100 PAX) at ₹7,999/mo.',
     url: 'https://partydial.com/pricing',
     siteName: 'PartyDial',
     locale: 'en_IN',

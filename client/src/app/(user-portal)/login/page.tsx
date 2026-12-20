@@ -15,8 +15,10 @@ import {
   User
 } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function LoginPage() {
+  const router = useRouter();
   const isApp = useSyncExternalStore(
     () => () => {},
     () => typeof navigator !== 'undefined' && navigator.userAgent.includes('PartyDialMobileApp'),
@@ -27,12 +29,42 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+    setLoginError('');
     setIsLoading(true);
-    // Simulate login
-    setTimeout(() => setIsLoading(false), 2000);
+    try {
+      const { account } = await import('@/lib/appwrite');
+      try {
+        await account.deleteSession('current');
+      } catch {
+        // Ignore if no active session
+      }
+      await account.createEmailPasswordSession(email.trim(), password);
+      const user = await account.get();
+      const labels = Array.isArray(user?.labels) ? user.labels : [];
+      const isVendor = labels.includes('vendor');
+      const isMasterAdmin =
+        user?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
+      if (isVendor || isMasterAdmin) {
+        await account.deleteSession('current').catch(() => {});
+        setLoginError('Venue Partners and Admins cannot sign in to the user portal here.');
+        return;
+      }
+      window.dispatchEvent(new Event('auth-change'));
+      router.push('/');
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Invalid email or password. Please try again.';
+      setLoginError(msg);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleGoogleLogin = async () => {
@@ -93,6 +125,11 @@ export default function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleLogin} className="space-y-5">
+            {loginError && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs font-bold text-red-600 text-center">
+                {loginError}
+              </div>
+            )}
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-4">Email Address</label>
               <div className="relative group">
@@ -196,7 +233,7 @@ export default function LoginPage() {
         className="hidden lg:flex lg:w-1/2 relative bg-slate-900 border-r border-slate-100"
       >
         <Image 
-          src="/venues/royal-ballroom.png"
+          src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1400&q=80"
           alt="Luxury Venue"
           fill
           className="object-cover opacity-60"
@@ -227,7 +264,7 @@ export default function LoginPage() {
                  <div key={i} className="flex-1 bg-white/10 backdrop-blur-md p-6 rounded-3xl border border-white/10">
                     <CheckCircle2 size={24} className="text-pd-red mb-4" />
                     <p className="text-xs font-black uppercase tracking-wider opacity-80">
-                      {i === 1 ? '1000+ Venues' : i === 2 ? 'Direct Rates' : 'Instant Booking'}
+                      {i === 1 ? 'Verified Venues' : i === 2 ? 'Direct Rates' : 'Zero Brokerage'}
                     </p>
                  </div>
                ))}
@@ -321,6 +358,12 @@ export default function LoginPage() {
                <input type="checkbox" className="w-4 h-4 rounded border-slate-200 text-pd-purple focus:ring-pd-purple" id="remember" />
                <label htmlFor="remember" className="text-xs font-bold text-slate-500 cursor-pointer">Remember me for 30 days</label>
             </div>
+
+            {loginError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-600">
+                {loginError}
+              </div>
+            )}
 
             <button 
               type="submit" 

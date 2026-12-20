@@ -1,10 +1,13 @@
+const FALLBACK_VENUE_PHOTO =
+  "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1400&q=80";
+
 export const getAppwriteImageUrl = (fileId: string | any) => {
-  if (!fileId) return "/gallery/interior.png";
+  if (!fileId) return FALLBACK_VENUE_PHOTO;
   
   // Handle object structure: { id: "...", category: "..." }
   const id = typeof fileId === 'string' ? fileId : (fileId.id || fileId.$id);
   
-  if (!id) return "/gallery/interior.png";
+  if (!id) return FALLBACK_VENUE_PHOTO;
   
   // Use environment variables or hardcoded fallbacks
   // PROXY: Use our own server API to bypass any CORS / Platform / Permissions blocks

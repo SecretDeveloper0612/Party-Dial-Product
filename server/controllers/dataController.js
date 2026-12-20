@@ -12,11 +12,10 @@ exports.createDocument = async (req, res) => {
             return res.status(400).json({ status: 'error', message: 'Collection ID and data are required' });
         }
 
-        // Inject createdAt if missing (required by schema)
-        const documentData = {
-            ...data,
-            createdAt: data.createdAt || new Date().toISOString()
-        };
+        const collectionsWithCreatedAt = new Set(['leads', 'venues']);
+        const documentData = collectionsWithCreatedAt.has(collectionId)
+            ? { ...data, createdAt: data.createdAt || new Date().toISOString() }
+            : { ...data };
         const document = await databases.createDocument(DATABASE_ID, collectionId, ID.unique(), documentData);
         
         return res.status(201).json({
@@ -45,6 +44,7 @@ exports.listDocuments = async (req, res) => {
             }
         }
 
+        appwriteQueries.push(Query.limit(500));
         const documents = await databases.listDocuments(DATABASE_ID, collectionId, appwriteQueries);
 
         

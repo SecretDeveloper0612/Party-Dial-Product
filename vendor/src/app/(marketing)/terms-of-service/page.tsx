@@ -425,7 +425,7 @@ const TermsOfService = () => {
                   },
                   {
                     title: 'Prepaid Subscriptions & Taxes',
-                    desc: 'All subscription prices are denominated in Indian Rupees (INR) and are subject to applicable Goods and Services Tax (GST 18%). GST tax invoices are automatically generated in your billing tab.'
+                    desc: 'All subscription prices are denominated in Indian Rupees (INR) and are subject to applicable Goods and Services Tax (GST 18%). Tax invoices are shared manually by our billing team upon request.'
                   },
                   {
                     title: 'Secure Payment Processing',

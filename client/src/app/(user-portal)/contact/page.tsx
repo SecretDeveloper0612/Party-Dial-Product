@@ -1,10 +1,61 @@
 "use client";
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Mail, MapPin, Phone, Send, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 export default function ContactPage() {
+  const [contactForm, setContactForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    message: '',
+  });
+  const [isSendingContact, setIsSendingContact] = useState(false);
+  const [contactStatus, setContactStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactStatus(null);
+    setIsSendingContact(true);
+    try {
+      const raw =
+        process.env.NEXT_PUBLIC_SERVER_URL ||
+        'https://party-dial-product-server.onrender.com/api';
+      const clean = raw.replace(/\/+$/, '');
+      const baseUrl = clean.endsWith('/api') ? clean : `${clean}/api`;
+
+      const fullName = `${contactForm.firstName.trim()} ${contactForm.lastName.trim()}`.trim();
+      const res = await fetch(`${baseUrl}/support`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: `Contact Inquiry from ${fullName || contactForm.email}`,
+          category: 'Website Contact Form',
+          description: `Name: ${fullName}\nEmail: ${contactForm.email}\nPhone: ${contactForm.phone || 'N/A'}\n\nMessage:\n${contactForm.message}`,
+          vendorId: contactForm.email.trim() || 'website_contact',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.status === 'error') {
+        throw new Error(data.message || 'Could not send your message.');
+      }
+      setContactStatus({
+        type: 'success',
+        text: "Thanks for reaching out! Our team has received your message and will get back to you shortly.",
+      });
+      setContactForm({ firstName: '', lastName: '', email: '', phone: '', message: '' });
+    } catch (err: unknown) {
+      setContactStatus({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to send message. Please try again.',
+      });
+    } finally {
+      setIsSendingContact(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-white">
       
@@ -16,7 +67,7 @@ export default function ContactPage() {
             Get in touch
           </div>
           <h1 className="text-5xl md:text-7xl font-semibold text-slate-900 mb-6 tracking-tight leading-tight">
-            We'd love to hear <br className="hidden md:block" />
+            We&apos;d love to hear <br className="hidden md:block" />
             <span className="pd-gradient-text">from you</span>
           </h1>
           <p className="text-slate-500 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed">
@@ -34,7 +85,7 @@ export default function ContactPage() {
               <div>
                 <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6 tracking-tight">Contact Information</h2>
                 <p className="text-slate-600 text-lg leading-relaxed">
-                  Fill out the form and our team will get back to you within 24 hours. If you need immediate assistance, please don't hesitate to call us.
+                  Fill out the form and our team will get back to you within 24 hours. If you need immediate assistance, please don&apos;t hesitate to call us.
                 </p>
               </div>
 
@@ -71,7 +122,7 @@ export default function ContactPage() {
                   <div>
                     <h3 className="text-xl font-bold text-slate-900 mb-2">Email Us</h3>
                     <p className="text-slate-600 leading-relaxed mb-1">support@partydial.com</p>
-                    <p className="text-slate-500 text-sm">We'll respond within 24 hours</p>
+                    <p className="text-slate-500 text-sm">We&apos;ll respond within 24 hours</p>
                   </div>
                 </div>
               </div>
@@ -93,36 +144,48 @@ export default function ContactPage() {
               
               <div className="relative z-10">
                 <h3 className="text-2xl md:text-3xl font-bold text-slate-900 mb-8">Send a Message</h3>
-                
-                <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); alert("Thanks for reaching out! We'll get back to you soon."); }}>
+
+                {contactStatus && (
+                  <div
+                    className={`mb-6 p-4 rounded-2xl text-sm font-medium ${
+                      contactStatus.type === 'success'
+                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border border-rose-200 text-rose-700'
+                    }`}
+                  >
+                    {contactStatus.text}
+                  </div>
+                )}
+
+                <form className="space-y-6" onSubmit={handleContactSubmit}>
                   <div className="grid md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-slate-700">First Name</label>
-                      <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="John" required />
+                      <input type="text" value={contactForm.firstName} onChange={(e) => setContactForm((p) => ({ ...p, firstName: e.target.value }))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="John" required />
                     </div>
                     <div className="space-y-2">
                       <label className="text-sm font-semibold text-slate-700">Last Name</label>
-                      <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="Doe" required />
+                      <input type="text" value={contactForm.lastName} onChange={(e) => setContactForm((p) => ({ ...p, lastName: e.target.value }))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="Doe" required />
                     </div>
                   </div>
                   
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">Email Address</label>
-                    <input type="email" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="john@example.com" required />
+                    <input type="email" value={contactForm.email} onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="john@example.com" required />
                   </div>
                   
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">Phone Number (Optional)</label>
-                    <input type="tel" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="+91 98765 43210" />
+                    <input type="tel" value={contactForm.phone} onChange={(e) => setContactForm((p) => ({ ...p, phone: e.target.value }))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all" placeholder="+91 98765 43210" />
                   </div>
 
                   <div className="space-y-2">
                     <label className="text-sm font-semibold text-slate-700">Message</label>
-                    <textarea rows={5} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all resize-none" placeholder="How can we help you?" required></textarea>
+                    <textarea rows={5} value={contactForm.message} onChange={(e) => setContactForm((p) => ({ ...p, message: e.target.value }))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:border-pd-pink focus:ring-1 focus:ring-pd-pink transition-all resize-none" placeholder="How can we help you?" required></textarea>
                   </div>
                   
-                  <button type="submit" className="w-full bg-slate-900 text-white font-bold rounded-xl px-6 py-4 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 mt-4 shadow-lg shadow-slate-900/20">
-                    <Send size={18} /> Send Message
+                  <button type="submit" disabled={isSendingContact} className="w-full bg-slate-900 text-white font-bold rounded-xl px-6 py-4 hover:bg-slate-800 transition-colors flex items-center justify-center gap-2 mt-4 shadow-lg shadow-slate-900/20 disabled:opacity-50 cursor-pointer">
+                    <Send size={18} /> {isSendingContact ? 'Sending...' : 'Send Message'}
                   </button>
                 </form>
               </div>

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
+const { requireAuth } = require('../middleware/authMiddleware');
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
@@ -10,7 +11,7 @@ router.post('/update-token', authController.updatePushToken);
 router.post('/forgot-password', authController.forgotPassword);
 router.post('/reset-password', authController.resetPassword);
 
-router.post('/complete-registration', authController.completeRegistration);
+router.post('/complete-registration', requireAuth, authController.completeRegistration);
 router.post('/check-phone', authController.checkPhone);
 
 

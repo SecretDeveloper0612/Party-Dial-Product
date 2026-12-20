@@ -19,79 +19,88 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-interface PopularCityItem {
+interface ListedCityItem {
   name: string;
+  count: number;
   icon: LucideIcon;
 }
 
-const POPULAR_CITIES: PopularCityItem[] = [
-  { name: 'Mumbai', icon: Building2 },
-  { name: 'Delhi-NCR', icon: Landmark },
-  { name: 'Bengaluru', icon: Castle },
-  { name: 'Hyderabad', icon: TowerControl },
-  { name: 'Chandigarh', icon: Trees },
-  { name: 'Ahmedabad', icon: Landmark },
-  { name: 'Pune', icon: Building2 },
-  { name: 'Chennai', icon: Castle },
-  { name: 'Kolkata', icon: Landmark },
-  { name: 'Kochi', icon: Palmtree },
+const CITY_ICON_ROTATION: LucideIcon[] = [
+  Building2,
+  Landmark,
+  Castle,
+  TowerControl,
+  Trees,
+  Palmtree,
 ];
 
-const ALL_CITIES = [
-  'Mumbai',
-  'Delhi-NCR',
-  'Bengaluru',
-  'Hyderabad',
-  'Chandigarh',
-  'Ahmedabad',
-  'Pune',
-  'Chennai',
-  'Kolkata',
-  'Kochi',
-  'Jaipur',
-  'Udaipur',
-  'Goa',
-  'Dehradun',
-  'Haldwani',
-  'Nainital',
-  'Rishikesh',
-  'Lucknow',
-  'Shimla',
-  'Surat',
-  'Indore',
-  'Bhopal',
-  'Nagpur',
-];
-
-const NEARBY_CITIES_MAP: Record<string, string[]> = {
-  haldwani: ['Haldwani', 'Nainital', 'Dehradun', 'Rishikesh', 'Lucknow', 'Delhi-NCR', 'Chandigarh'],
-  nainital: ['Nainital', 'Haldwani', 'Dehradun', 'Rishikesh', 'Shimla', 'Delhi-NCR'],
-  dehradun: ['Dehradun', 'Rishikesh', 'Haldwani', 'Nainital', 'Chandigarh', 'Shimla', 'Delhi-NCR'],
-  rishikesh: ['Rishikesh', 'Dehradun', 'Haldwani', 'Nainital', 'Chandigarh', 'Delhi-NCR'],
-  'delhi-ncr': ['Delhi-NCR', 'Chandigarh', 'Jaipur', 'Dehradun', 'Lucknow', 'Haldwani'],
-  mumbai: ['Mumbai', 'Pune', 'Surat', 'Goa', 'Ahmedabad', 'Indore', 'Nagpur'],
-  pune: ['Pune', 'Mumbai', 'Goa', 'Nagpur', 'Hyderabad', 'Surat'],
-  bengaluru: ['Bengaluru', 'Chennai', 'Hyderabad', 'Kochi', 'Goa'],
-  hyderabad: ['Hyderabad', 'Bengaluru', 'Pune', 'Chennai', 'Nagpur'],
-  jaipur: ['Jaipur', 'Udaipur', 'Delhi-NCR', 'Ahmedabad', 'Chandigarh'],
-  udaipur: ['Udaipur', 'Jaipur', 'Ahmedabad', 'Surat', 'Indore'],
-  chandigarh: ['Chandigarh', 'Shimla', 'Dehradun', 'Delhi-NCR', 'Rishikesh'],
-  ahmedabad: ['Ahmedabad', 'Surat', 'Udaipur', 'Jaipur', 'Mumbai'],
-  chennai: ['Chennai', 'Bengaluru', 'Kochi', 'Hyderabad'],
-  kolkata: ['Kolkata', 'Lucknow', 'Hyderabad', 'Delhi-NCR'],
-  kochi: ['Kochi', 'Bengaluru', 'Chennai', 'Goa'],
+const CITY_ICON_MAP: Record<string, LucideIcon> = {
+  mumbai: Building2,
+  'delhi-ncr': Landmark,
+  delhi: Landmark,
+  'new delhi': Landmark,
+  bengaluru: Castle,
+  bangalore: Castle,
+  hyderabad: TowerControl,
+  chandigarh: Trees,
+  ahmedabad: Landmark,
+  pune: Building2,
+  chennai: Castle,
+  kolkata: Landmark,
+  kochi: Palmtree,
+  goa: Palmtree,
+  haldwani: Trees,
+  nainital: Trees,
+  dehradun: Trees,
+  rishikesh: Trees,
+  shimla: Trees,
+  jaipur: Castle,
+  udaipur: Castle,
 };
 
-function getOrderedCities(selectedCity: string): string[] {
-  const key = selectedCity.trim().toLowerCase();
-  const nearby = NEARBY_CITIES_MAP[key];
-  if (!nearby) {
-    if (!selectedCity) return ALL_CITIES;
-    return [selectedCity, ...ALL_CITIES.filter((c) => c.toLowerCase() !== key)];
+function getCityIcon(cityName: string): LucideIcon {
+  const key = cityName.trim().toLowerCase();
+  if (CITY_ICON_MAP[key]) return CITY_ICON_MAP[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) % CITY_ICON_ROTATION.length;
   }
-  const nearbySet = new Set(nearby.map((c) => c.toLowerCase()));
-  const rest = ALL_CITIES.filter((c) => !nearbySet.has(c.toLowerCase()));
-  return [...nearby, ...rest];
+  return CITY_ICON_ROTATION[Math.abs(hash) % CITY_ICON_ROTATION.length];
+}
+
+function normalizeListingCity(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const stripped = raw.replace(/-\d{5,6}$/, '').trim();
+  if (!stripped) return '';
+  const lower = stripped.toLowerCase();
+  if (lower === 'unknown' || lower === 'india') return '';
+  return stripped
+    .split(/\s+/)
+    .map((word) =>
+      word
+        .split('-')
+        .map((part) => {
+          if (part.toLowerCase() === 'ncr') return 'NCR';
+          return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+        })
+        .join('-')
+    )
+    .join(' ');
+}
+
+const POPULAR_LIMIT = 10;
+const CITY_CACHE_TTL_MS = 2 * 60 * 1000;
+let cachedListedCities: ListedCityItem[] | null = null;
+let cachedCitiesFetchedAt = 0;
+
+function getVenueApiBaseUrl(): string {
+  const envBase =
+    process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+  const base =
+    typeof window !== 'undefined' && envBase.includes('localhost')
+      ? envBase.replace('localhost', window.location.hostname)
+      : envBase;
+  return base.endsWith('/api') ? base : `${base}/api`;
 }
 
 const RECENT_CITY_KEY = 'partydial_recent_city';
@@ -114,8 +123,59 @@ export default function CitySelector({
   const [detectError, setDetectError] = useState('');
   const [hasAttemptedAutoDetect, setHasAttemptedAutoDetect] = useState(false);
   const [toastCity, setToastCity] = useState<string | null>(null);
+  const [listedCities, setListedCities] = useState<ListedCityItem[]>(() => cachedListedCities || []);
+  const [isLoadingCities, setIsLoadingCities] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const loadListingCities = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && cachedListedCities && now - cachedCitiesFetchedAt < CITY_CACHE_TTL_MS) {
+      setListedCities(cachedListedCities);
+      return;
+    }
+
+    setIsLoadingCities(true);
+    try {
+      const response = await fetch(`${getVenueApiBaseUrl()}/venues`);
+      const result = await response.json();
+      if (result?.status === 'success' && Array.isArray(result.data)) {
+        const counts = new Map<string, number>();
+        for (const doc of result.data as Array<{ city?: unknown; isVerified?: boolean }>) {
+          if (!doc?.isVerified) continue;
+          const normalized = normalizeListingCity(doc.city);
+          if (!normalized) continue;
+          counts.set(normalized, (counts.get(normalized) || 0) + 1);
+        }
+
+        const items: ListedCityItem[] = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([name, count]) => ({
+            name,
+            count,
+            icon: getCityIcon(name),
+          }));
+
+        cachedListedCities = items;
+        cachedCitiesFetchedAt = Date.now();
+        setListedCities(items);
+      }
+    } catch {
+      // Keep any cached list on transient network errors
+    } finally {
+      setIsLoadingCities(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadListingCities();
+  }, [loadListingCities]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadListingCities();
+    }
+  }, [isOpen, loadListingCities]);
 
   const showLocationToast = useCallback((city: string) => {
     setToastCity(city);
@@ -252,10 +312,23 @@ export default function CitySelector({
     setCityQuery('');
   };
 
-  const orderedCities = getOrderedCities(selectedCity);
+  const handleClearCity = () => {
+    setDetectError('');
+    try {
+      localStorage.removeItem(RECENT_CITY_KEY);
+      window.dispatchEvent(new CustomEvent('partydial-city-change', { detail: '' }));
+    } catch {
+      // ignore storage errors
+    }
+    onSelectCity('');
+    setIsOpen(false);
+    setCityQuery('');
+  };
+
+  const popularCities = listedCities.slice(0, POPULAR_LIMIT);
   const filteredCities = cityQuery.trim()
-    ? orderedCities.filter((c) => c.toLowerCase().includes(cityQuery.toLowerCase()))
-    : orderedCities;
+    ? listedCities.filter((c) => c.name.toLowerCase().includes(cityQuery.toLowerCase()))
+    : listedCities;
 
   return (
     <div ref={containerRef} className={`relative shrink-0 ${className}`}>
@@ -319,55 +392,78 @@ export default function CitySelector({
                 )}
               </div>
 
-              {/* Detect my location */}
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => detectLocation(false)}
-                  disabled={isDetecting}
-                  className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#e11d48] hover:text-[#be123c] transition-colors disabled:opacity-60"
-                >
-                  {isDetecting ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : (
-                    <LocateFixed size={15} />
+              {/* Detect my location + clear */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => detectLocation(false)}
+                    disabled={isDetecting}
+                    className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#e11d48] hover:text-[#be123c] transition-colors disabled:opacity-60"
+                  >
+                    {isDetecting ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <LocateFixed size={15} />
+                    )}
+                    <span>{isDetecting ? 'Detecting location...' : 'Detect my location'}</span>
+                  </button>
+                  {detectError && (
+                    <span className="text-xs text-[#e11d48]">{detectError}</span>
                   )}
-                  <span>{isDetecting ? 'Detecting location...' : 'Detect my location'}</span>
-                </button>
-                {detectError && (
-                  <span className="text-xs text-[#e11d48]">{detectError}</span>
+                </div>
+                {selectedCity && (
+                  <button
+                    type="button"
+                    onClick={handleClearCity}
+                    className="text-xs font-medium text-[#64748B] hover:text-[#202124] transition-colors"
+                  >
+                    Show all listed cities
+                  </button>
                 )}
               </div>
             </div>
 
             {/* Body */}
             <div className="p-4 sm:p-6 max-h-[65vh] overflow-y-auto">
-              {cityQuery.trim() ? (
+              {isLoadingCities && listedCities.length === 0 ? (
+                <div className="py-10 flex flex-col items-center justify-center gap-2 text-sm text-[#777777]">
+                  <Loader2 size={20} className="animate-spin text-[#e11d48]" />
+                  <span>Loading cities from active listings...</span>
+                </div>
+              ) : listedCities.length === 0 ? (
+                <p className="text-sm text-[#777777] py-8 text-center">
+                  No active venue cities available yet.
+                </p>
+              ) : cityQuery.trim() ? (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#777777] mb-3">
                     Matching Cities
                   </p>
                   {filteredCities.length === 0 ? (
                     <p className="text-sm text-[#777777] py-4 text-center">
-                      No cities found.
+                      No listed cities found matching &ldquo;{cityQuery.trim()}&rdquo;.
                     </p>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                       {filteredCities.map((city) => {
-                        const active = selectedCity === city;
+                        const active = selectedCity.toLowerCase() === city.name.toLowerCase();
                         return (
                           <button
-                            key={city}
+                            key={city.name}
                             type="button"
-                            onClick={() => handleSelect(city)}
-                            className={`flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-colors ${
+                            onClick={() => handleSelect(city.name)}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm transition-colors ${
                               active
                                 ? 'bg-[#e11d48]/10 text-[#e11d48] font-semibold'
                                 : 'text-[#202124] hover:bg-[#F8F9FA]'
                             }`}
                           >
-                            <span className="truncate">{city}</span>
-                            {active && <Check size={14} className="shrink-0" />}
+                            <span className="truncate">{city.name}</span>
+                            <span className="flex items-center gap-1 shrink-0 text-[11px] text-[#777777]">
+                              {city.count}
+                              {active && <Check size={14} className="text-[#e11d48]" />}
+                            </span>
                           </button>
                         );
                       })}
@@ -376,34 +472,34 @@ export default function CitySelector({
                 </div>
               ) : (
                 <>
-                  {/* Popular Cities */}
+                  {/* Popular Cities (from live listings) */}
                   <h4 className="text-center text-sm font-semibold text-[#202124] mb-5">
                     Popular Cities
                   </h4>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-10 gap-3 sm:gap-4">
-                    {POPULAR_CITIES.map((city) => {
+                  <div className="flex flex-wrap items-start justify-center gap-3 sm:gap-4">
+                    {popularCities.map((city) => {
                       const Icon = city.icon;
-                      const active = selectedCity === city.name;
+                      const active = selectedCity.toLowerCase() === city.name.toLowerCase();
                       return (
                         <button
                           key={city.name}
                           type="button"
                           onClick={() => handleSelect(city.name)}
-                          className={`group flex flex-col items-center text-center p-2 rounded-xl transition-colors ${
+                          className={`group w-[88px] sm:w-[96px] flex flex-col items-center text-center p-2 rounded-xl transition-colors ${
                             active ? 'bg-[#e11d48]/5' : 'hover:bg-[#F8F9FA]'
                           }`}
                         >
                           <div
                             className={`w-12 h-12 rounded-xl flex items-center justify-center mb-1.5 transition-colors ${
                               active
-                                ? 'text-[#e11d48]'
+                                ? 'bg-[#e11d48]/10 text-[#e11d48]'
                                 : 'text-[#555555] group-hover:text-[#e11d48]'
                             }`}
                           >
                             <Icon size={28} strokeWidth={1.5} />
                           </div>
                           <span
-                            className={`text-xs whitespace-nowrap ${
+                            className={`text-xs max-w-full truncate ${
                               active
                                 ? 'text-[#e11d48] font-semibold'
                                 : 'text-[#555555] group-hover:text-[#202124] font-medium'
@@ -411,42 +507,52 @@ export default function CitySelector({
                           >
                             {city.name}
                           </span>
+                          <span className="text-[10px] text-[#777777] mt-0.5">
+                            {city.count} {city.count === 1 ? 'venue' : 'venues'}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* View All Cities Toggle */}
-                  <div className="mt-6 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowAllCities((prev) => !prev)}
-                      className="text-xs sm:text-sm font-medium text-[#e11d48] hover:text-[#be123c] transition-colors"
-                    >
-                      {showAllCities ? 'Hide All Cities' : 'View All Cities'}
-                    </button>
-                  </div>
+                  {/* View All Cities Toggle (only when more than POPULAR_LIMIT cities exist) */}
+                  {listedCities.length > POPULAR_LIMIT && (
+                    <>
+                      <div className="mt-6 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllCities((prev) => !prev)}
+                          className="text-xs sm:text-sm font-medium text-[#e11d48] hover:text-[#be123c] transition-colors"
+                        >
+                          {showAllCities ? 'Hide All Cities' : `View All Cities (${listedCities.length})`}
+                        </button>
+                      </div>
 
-                  {showAllCities && (
-                    <div className="mt-4 pt-4 border-t border-[#EAEAEA] grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                      {orderedCities.map((city) => {
-                        const active = selectedCity === city;
-                        return (
-                          <button
-                            key={city}
-                            type="button"
-                            onClick={() => handleSelect(city)}
-                            className={`px-3 py-2 rounded-xl text-xs sm:text-sm text-left truncate transition-colors ${
-                              active
-                                ? 'bg-[#e11d48]/10 text-[#e11d48] font-semibold'
-                                : 'text-[#202124] hover:bg-[#F8F9FA]'
-                            }`}
-                          >
-                            {city}
-                          </button>
-                        );
-                      })}
-                    </div>
+                      {showAllCities && (
+                        <div className="mt-4 pt-4 border-t border-[#EAEAEA] grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                          {listedCities.map((city) => {
+                            const active = selectedCity.toLowerCase() === city.name.toLowerCase();
+                            return (
+                              <button
+                                key={city.name}
+                                type="button"
+                                onClick={() => handleSelect(city.name)}
+                                className={`flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm text-left transition-colors ${
+                                  active
+                                    ? 'bg-[#e11d48]/10 text-[#e11d48] font-semibold'
+                                    : 'text-[#202124] hover:bg-[#F8F9FA]'
+                                }`}
+                              >
+                                <span className="truncate">{city.name}</span>
+                                <span className="text-[11px] text-[#777777] shrink-0">
+                                  {city.count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}

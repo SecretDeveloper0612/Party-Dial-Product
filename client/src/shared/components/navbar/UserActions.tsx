@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { Heart, User, LogIn, UserPlus, FileText, LogOut } from 'lucide-react';
+import { Heart, User, LogIn, UserPlus, LogOut, Ticket, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface UserActionsProps {
@@ -10,6 +10,8 @@ interface UserActionsProps {
   isCheckingSession: boolean;
   onOpenAuthModal: (type: 'signin' | 'signup') => void;
   onSignOut: () => void;
+  hideWishlist?: boolean;
+  dark?: boolean;
 }
 
 export default function UserActions({
@@ -17,6 +19,8 @@ export default function UserActions({
   isCheckingSession,
   onOpenAuthModal,
   onSignOut,
+  hideWishlist = false,
+  dark = false,
 }: UserActionsProps) {
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [wishlistActive, setWishlistActive] = useState(false);
@@ -49,36 +53,43 @@ export default function UserActions({
   return (
     <div className="flex items-center gap-2.5 shrink-0">
       {/* Wishlist Button */}
-      <Link
-        href="/venues?wishlist=true"
-        aria-label="Saved Venues Wishlist"
-        onClick={() => setWishlistActive((prev) => prev)}
-        className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-all duration-200 ${
-          wishlistActive
-            ? 'bg-[#e11d48]/10 border-[#e11d48]/30 text-[#e11d48]'
-            : 'bg-[#F8F9FA] hover:bg-white border-[#EAEAEA] text-[#202124] hover:border-[#e11d48]/40 hover:text-[#e11d48]'
-        }`}
-      >
-        <Heart
-          size={18}
-          className={wishlistActive ? 'fill-[#e11d48] text-[#e11d48]' : ''}
-        />
-        {wishlistActive && (
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#e11d48]" />
-        )}
-      </Link>
+      {!hideWishlist && (
+        <Link
+          href="/venues?wishlist=true"
+          prefetch={false}
+          aria-label="Saved Venues Wishlist"
+          onClick={() => setWishlistActive((prev) => prev)}
+          className={`relative w-10 h-10 rounded-full border flex items-center justify-center transition-all duration-200 ${
+            wishlistActive
+              ? 'bg-[#e11d48]/10 border-[#e11d48]/30 text-[#e11d48]'
+              : 'bg-[#F8F9FA] hover:bg-white border-[#EAEAEA] text-[#202124] hover:border-[#e11d48]/40 hover:text-[#e11d48]'
+          }`}
+        >
+          <Heart
+            size={18}
+            className={wishlistActive ? 'fill-[#e11d48] text-[#e11d48]' : ''}
+          />
+          {wishlistActive && (
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#e11d48]" />
+          )}
+        </Link>
+      )}
 
       {/* User Account Dropdown */}
       <div ref={accountRef} className="relative">
         {isCheckingSession ? (
-          <div className="w-10 h-10 rounded-full bg-[#F8F9FA] animate-pulse border border-[#EAEAEA]" />
+          <div className={`w-10 h-10 rounded-full animate-pulse border ${dark ? 'bg-white/10 border-white/15' : 'bg-[#F8F9FA] border-[#EAEAEA]'}`} />
         ) : (
           <button
             type="button"
             onClick={() => setIsAccountOpen((prev) => !prev)}
             aria-expanded={isAccountOpen}
             aria-label="User Account Menu"
-            className="w-10 h-10 rounded-full border border-[#EAEAEA] bg-[#F8F9FA] hover:bg-white hover:border-[#e11d48]/40 flex items-center justify-center text-[#202124] transition-all duration-200 overflow-hidden"
+            className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all duration-200 overflow-hidden ${
+              dark
+                ? 'border-white/40 bg-white/95 hover:bg-white text-[#e11d48] shadow-sm'
+                : 'border-[#EAEAEA] bg-[#F8F9FA] hover:bg-white hover:border-[#e11d48]/40 text-[#202124]'
+            }`}
           >
             {user?.prefs?.avatar ? (
               <img
@@ -115,6 +126,7 @@ export default function UserActions({
                   </div>
                   <Link
                     href="/profile"
+                    prefetch={false}
                     onClick={() => setIsAccountOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#202124] hover:bg-[#F8F9FA] transition-colors"
                   >
@@ -122,12 +134,22 @@ export default function UserActions({
                     My Profile
                   </Link>
                   <Link
-                    href="/profile?tab=leads"
+                    href="/my-tickets"
+                    prefetch={false}
                     onClick={() => setIsAccountOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#202124] hover:bg-[#F8F9FA] transition-colors"
                   >
-                    <FileText size={16} className="text-[#777777]" />
-                    My Leads
+                    <Ticket size={16} className="text-[#e11d48]" />
+                    My Party Tickets
+                  </Link>
+                  <Link
+                    href="/host-party"
+                    prefetch={false}
+                    onClick={() => setIsAccountOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#202124] hover:bg-[#F8F9FA] transition-colors"
+                  >
+                    <Plus size={16} className="text-[#7c3aed]" />
+                    Host Your Party
                   </Link>
                   <div className="my-1 border-t border-[#EAEAEA]" />
                   <button
@@ -144,6 +166,23 @@ export default function UserActions({
                 </>
               ) : (
                 <>
+                  <Link
+                    href="/my-tickets"
+                    onClick={() => setIsAccountOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#202124] hover:bg-[#F8F9FA] transition-colors"
+                  >
+                    <Ticket size={16} className="text-[#e11d48]" />
+                    My Party Tickets
+                  </Link>
+                  <Link
+                    href="/host-party"
+                    onClick={() => setIsAccountOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#202124] hover:bg-[#F8F9FA] transition-colors"
+                  >
+                    <Plus size={16} className="text-[#7c3aed]" />
+                    Host Your Party
+                  </Link>
+                  <div className="my-1 border-t border-[#EAEAEA]" />
                   <button
                     type="button"
                     onClick={() => {

@@ -17,9 +17,11 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { cn } from '../../../lib/utils';
 
 export default function SignupPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -34,7 +36,10 @@ export default function SignupPage() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [showOtpField, setShowOtpField] = useState(false);
   const [otp, setOtp] = useState('');
+  const [otpUserId, setOtpUserId] = useState('');
   const [phoneError, setPhoneError] = useState('');
+  const [signupError, setSignupError] = useState('');
+  const [signupSuccess, setSignupSuccess] = useState('');
 
   const passwordStrength = useMemo(() => {
     const pass = formData.password;
@@ -50,55 +55,126 @@ export default function SignupPage() {
     return { score, label: 'Strong', color: 'bg-green-400' };
   }, [formData.password]);
 
-  const handleSignup = (e: React.FormEvent) => {
+  const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSignupError('');
+    setSignupSuccess('');
+
+    if (formData.password.length < 8) {
+      setSignupError('Password must be at least 8 characters long.');
+      return;
+    }
     if (formData.password !== formData.confirmPassword) {
-      alert("Passwords do not match");
+      setSignupError('Passwords do not match.');
       return;
     }
-    if (!isPhoneVerified) {
-      alert("Please verify your phone number first");
-      return;
-    }
+
     setIsLoading(true);
-    // Simulate signup
-    setTimeout(() => {
+    try {
+      const { account, ID } = await import('@/lib/appwrite');
+      const raw =
+        process.env.NEXT_PUBLIC_SERVER_URL ||
+        'https://party-dial-product-server.onrender.com/api';
+      const clean = raw.replace(/\/+$/, '');
+      const baseUrl = clean.endsWith('/api') ? clean : `${clean}/api`;
+
+      if (isPhoneVerified && otpUserId) {
+        const jwtObj = await account.createJWT();
+        const res = await fetch(`${baseUrl}/auth/complete-registration`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${jwtObj.jwt}`,
+          },
+          body: JSON.stringify({
+            userId: otpUserId,
+            email: formData.email.trim(),
+            password: formData.password,
+            name: formData.name.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status === 'error') {
+          throw new Error(data.message || 'Could not finalize account registration.');
+        }
+      } else {
+        await account.create(
+          ID.unique(),
+          formData.email.trim(),
+          formData.password,
+          formData.name.trim()
+        );
+        await account.createEmailPasswordSession(
+          formData.email.trim(),
+          formData.password
+        );
+      }
+
+      window.dispatchEvent(new Event('auth-change'));
+      setSignupSuccess('Account created! Redirecting...');
+      setTimeout(() => router.push('/'), 800);
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Failed to create account. Please try again.';
+      setSignupError(msg);
+    } finally {
       setIsLoading(false);
-      alert("Account created successfully!");
-    }, 2000);
+    }
   };
 
   const validatePhone = (phone: string) => {
-    // Basic Indian phone validation
     const regex = /^[6-9]\d{9}$/;
-    if (!phone) return "Phone number is required";
-    if (!regex.test(phone)) return "Please enter a valid 10-digit Indian phone number";
-    return "";
+    if (!phone) return 'Phone number is required';
+    if (!regex.test(phone)) return 'Please enter a valid 10-digit Indian phone number';
+    return '';
   };
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     const error = validatePhone(formData.phone);
     if (error) {
       setPhoneError(error);
       return;
     }
-    setPhoneError("");
+    setPhoneError('');
     setIsVerifying(true);
-    // Simulate sending OTP
-    setTimeout(() => {
-      setIsVerifying(false);
+    try {
+      const { account, ID } = await import('@/lib/appwrite');
+      const token = await account.createPhoneToken(ID.unique(), `+91${formData.phone}`);
+      setOtpUserId(token.userId);
       setShowOtpField(true);
-      alert("OTP sent to your mobile number (Mock: 123456)");
-    }, 1500);
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Failed to send OTP. You can still register with email.';
+      setPhoneError(msg);
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
-  const handleVerifyOtp = () => {
-    if (otp === "123456") {
+  const handleVerifyOtp = async () => {
+    if (!otpUserId || otp.length !== 6) {
+      setPhoneError('Enter the 6-digit OTP sent to your mobile.');
+      return;
+    }
+    setIsVerifying(true);
+    setPhoneError('');
+    try {
+      const { account } = await import('@/lib/appwrite');
+      await account.createSession(otpUserId, otp);
       setIsPhoneVerified(true);
       setShowOtpField(false);
-      alert("Phone number verified successfully!");
-    } else {
-      alert("Invalid OTP. Try 123456");
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Invalid OTP. Please check and try again.';
+      setPhoneError(msg);
+    } finally {
+      setIsVerifying(false);
     }
   };
 
@@ -129,7 +205,7 @@ export default function SignupPage() {
         className="hidden lg:flex lg:w-[40%] relative bg-slate-900 border-r border-slate-100"
       >
         <Image 
-          src="/categories/wedding.png"
+          src="https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=80"
           alt="Event Celebration"
           fill
           className="object-cover opacity-60 scale-110"
@@ -149,7 +225,7 @@ export default function SignupPage() {
                <span className="text-pd-red not-">& Find The Perfect</span><br/>
                Venue Today.
              </h1>
-             <p className="text-white/60 font-semibold text-lg max-w-sm">Join 50,000+ planners who use PartyDial for seamless event discovery.</p>
+             <p className="text-white/60 font-semibold text-lg max-w-sm">Discover verified venues, request direct rates, and plan events with zero brokerage.</p>
           </div>
 
           <div className="space-y-4">
@@ -184,6 +260,16 @@ export default function SignupPage() {
           </button>
 
           <form onSubmit={handleSignup} className="grid grid-cols-1 gap-6">
+            {signupError && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {signupError}
+              </div>
+            )}
+            {signupSuccess && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                {signupSuccess}
+              </div>
+            )}
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Full Name</label>
               <div className="relative group">
@@ -358,7 +444,7 @@ export default function SignupPage() {
                 className="mt-1 w-4 h-4 rounded border-slate-200 text-pd-red focus:ring-pd-red" 
                />
                <label htmlFor="terms" className="text-xs font-semibold text-slate-400 leading-normal">
-                 I agree to the <Link href="/terms" className="text-pd-purple underline">Terms & Conditions</Link> and <Link href="/privacy" className="text-pd-purple underline">Privacy Policy</Link>.
+                 I agree to the <Link href="/terms" target="_blank" className="text-pd-purple underline">Account Terms &amp; Conditions</Link> (for venue discovery &amp; finding parties) and <Link href="/privacy" target="_blank" className="text-pd-purple underline">Privacy Policy</Link>.
                </label>
             </div>
 

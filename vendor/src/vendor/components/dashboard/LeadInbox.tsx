@@ -53,6 +53,7 @@ interface LeadInboxProps {
   updateLeadRemark?: (leadId: string, remark: string) => void;
   updateLeadReminder?: (leadId: string, reminderTime: string) => void;
   vendorEmail?: string;
+  venueId?: string;
   setActiveTab: (tab: string) => void;
   searchTerm?: string;
   setSearchTerm?: (term: string) => void;
@@ -68,6 +69,7 @@ const LeadInbox = ({
   updateLeadRemark,
   updateLeadReminder,
   vendorEmail,
+  venueId,
   setActiveTab,
   searchTerm = '',
   setSearchTerm,
@@ -75,6 +77,35 @@ const LeadInbox = ({
 }: LeadInboxProps) => {
   const [editingRemarkId, setEditingRemarkId] = useState<string | null>(null);
   const [remarkDraft, setRemarkDraft] = useState<string>('');
+  const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
+
+  const trackEngagement = (lead: Lead, actionType: 'open' | 'call' | 'whatsapp') => {
+    try {
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+      const base = rawBase.replace(/\/+$/, '');
+      const serverUrl = base.endsWith('/api') ? base : `${base}/api`;
+      const batchMatch = (lead.rawNotes || '').match(/AutoBatch:\s*([A-Z0-9-]+)/i);
+      fetch(`${serverUrl}/leads/track-engagement`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appwriteLeadId: lead.id,
+          batchId: batchMatch ? batchMatch[1] : undefined,
+          venueId: venueId || undefined,
+          actionType
+        })
+      }).catch(() => {});
+    } catch {}
+  };
+
+  const handleToggleLeadDetails = (lead: Lead) => {
+    if (expandedLeadId === lead.id) {
+      setExpandedLeadId(null);
+    } else {
+      setExpandedLeadId(lead.id);
+      trackEngagement(lead, 'open');
+    }
+  };
 
   const [schedulingReminderLead, setSchedulingReminderLead] = useState<Lead | null>(null);
   const [reminderDate, setReminderDate] = useState<string>('');
@@ -559,15 +590,28 @@ const LeadInbox = ({
                  {/* Contact Actions */}
                  <div className="col-span-3 flex md:flex-col gap-2 w-full md:w-auto mt-2 md:mt-0">
                     <p className="text-sm font-semibold text-slate-900 hidden md:block">{lead.phone || '+91 98765 43210'}</p>
-                    <div className="flex gap-2 w-full md:w-auto">
+                    <div className="flex gap-2 w-full md:w-auto flex-wrap">
                        <button 
-                         onClick={() => window.location.href = `tel:${lead.phone ? lead.phone.replace(/[^\d+]/g, '') : ''}`}
+                         onClick={() => handleToggleLeadDetails(lead)}
+                         className="flex-1 md:flex-none h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center text-slate-700 text-xs font-bold gap-1 border border-slate-200/80"
+                         title="Open full inquiry details"
+                       >
+                          <span>{expandedLeadId === lead.id ? 'Hide' : 'Open'}</span>
+                       </button>
+                       <button 
+                         onClick={() => {
+                           trackEngagement(lead, 'call');
+                           window.location.href = `tel:${lead.phone ? lead.phone.replace(/[^\d+]/g, '') : ''}`;
+                         }}
                          className="flex-1 md:flex-none h-8 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors flex items-center justify-center text-blue-600 text-xs font-bold gap-1.5 border border-blue-200/50"
                        >
                           <Phone size={12} /> <span className="md:hidden">Call</span>
                        </button>
                        <button 
-                         onClick={() => window.open(`https://wa.me/${lead.phone ? lead.phone.replace(/[^\d+]/g, '').replace('+', '') : ''}`, '_blank')}
+                         onClick={() => {
+                           trackEngagement(lead, 'whatsapp');
+                           window.open(`https://wa.me/${lead.phone ? lead.phone.replace(/[^\d+]/g, '').replace('+', '') : ''}`, '_blank');
+                         }}
                          className="flex-1 md:flex-none h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-center text-emerald-600 text-xs font-bold gap-1.5 border border-emerald-200/50"
                        >
                           <MessageCircle size={12} /> <span className="md:hidden">WhatsApp</span>
@@ -605,6 +649,24 @@ const LeadInbox = ({
                        <MoreVertical size={16} />
                     </button>
                  </div>
+
+                 {/* Expanded Inquiry Details Drawer */}
+                 {expandedLeadId === lead.id && (
+                   <div className="col-span-12 w-full bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5 text-xs text-slate-700 space-y-1.5">
+                     <div className="flex flex-wrap gap-4">
+                       <span><strong className="text-slate-900">Phone:</strong> {lead.phone || 'N/A'}</span>
+                       <span><strong className="text-slate-900">Event:</strong> {lead.event}</span>
+                       <span><strong className="text-slate-900">Guests:</strong> {lead.guests || '0'}</span>
+                       <span><strong className="text-slate-900">Location:</strong> {lead.location || 'N/A'}</span>
+                       {lead.eventDate && <span><strong className="text-slate-900">Event Date:</strong> {lead.eventDate}</span>}
+                     </div>
+                     {lead.rawNotes && (
+                       <p className="text-[11px] text-slate-500 leading-relaxed pt-1 border-t border-slate-200/60">
+                         <strong className="text-slate-700">Inquiry Notes:</strong> {lead.rawNotes}
+                       </p>
+                     )}
+                   </div>
+                 )}
 
                  {/* VENDOR REMARKS & REMINDERS SECTION */}
                  <div className="col-span-12 w-full mt-2 pt-2 border-t border-slate-100/80 space-y-2">

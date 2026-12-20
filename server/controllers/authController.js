@@ -272,7 +272,7 @@ exports.login = async (req, res) => {
                     email: masterAdminEmail,
                     prefs: {
                         role: 'Super Admin',
-                        moduleAccess: JSON.stringify(["Dashboard", "Venues", "Users", "Leads", "Billing", "Approvals"])
+                        moduleAccess: JSON.stringify(["Dashboard", "Venues", "Approvals", "Leads", "Billing", "Users", "Settings"])
                     }
                 }
             });
@@ -283,7 +283,15 @@ exports.login = async (req, res) => {
             
             // Fetch user details, preferences, and labels
             const user = await users.get(session.userId);
-            const prefs = await users.getPrefs(session.userId);
+            const rawPrefs = await users.getPrefs(session.userId);
+            const { resetToken: _rt, resetExpires: _re, ...prefs } = rawPrefs || {};
+
+            if (user.status === false || prefs.status === 'Inactive') {
+                return res.status(403).json({
+                    status: 'error',
+                    message: 'Your account has been suspended by an administrator.'
+                });
+            }
 
             return res.status(200).json({
                 status: 'success',
@@ -429,11 +437,26 @@ exports.forgotPassword = async (req, res) => {
             resetExpires: expiresAt
         });
 
-        // 4. Send Custom Email
+        // 4. Send Custom Email using a strictly validated origin
         const { sendPasswordResetEmail } = require('../utils/emailService');
-        // Dynamically use the origin or referer that initiated the request (handles live domains perfectly)
-        let requestOrigin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer).origin : null);
-        let baseUrl = requestOrigin || process.env.FRONTEND_VENDOR_URL || 'https://partner.partydial.com';
+        const defaultBaseUrl = process.env.FRONTEND_VENDOR_URL || 'https://partner.partydial.com';
+        let baseUrl = defaultBaseUrl;
+        const rawOrigin = req.headers.origin || req.headers.referer;
+        if (rawOrigin) {
+            try {
+                const parsedOrigin = new URL(rawOrigin);
+                const host = parsedOrigin.hostname.toLowerCase();
+                const isSafeHost =
+                    host === 'partydial.com' ||
+                    host.endsWith('.partydial.com') ||
+                    (process.env.NODE_ENV !== 'production' && (host === 'localhost' || host === '127.0.0.1'));
+                if (isSafeHost && (parsedOrigin.protocol === 'https:' || parsedOrigin.protocol === 'http:')) {
+                    baseUrl = parsedOrigin.origin;
+                }
+            } catch {
+                // Ignore malformed Origin/Referer header
+            }
+        }
         if (process.env.NODE_ENV === 'production' && baseUrl.includes('localhost')) {
             baseUrl = 'https://partner.partydial.com';
         }
@@ -505,6 +528,10 @@ exports.completeRegistration = async (req, res) => {
         
         if (!userId || !email || !password || !name) {
             return res.status(400).json({ status: 'error', message: 'All fields are required' });
+        }
+
+        if (!req.authUser || req.authUser.$id !== userId) {
+            return res.status(403).json({ status: 'error', message: 'Forbidden: Cannot modify another user account.' });
         }
 
         // 1. Update User Profile (Email, Password, Name) using Admin privileges

@@ -1,6 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap');
 
 @import 'tailwindcss';
+
+:root {
+  --bg-body: #f5f7fa;
+  --bg-card: #ffffff;
+  --sidebar-w: 260px;
+  --header-h: 68px;
+
+  --party-red: #ff5f6d;
+  --party-purple: #9d50bb;
+  --party-blue: #2980b9;
+
+  --purple-primary: var(--party-purple);
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --background: #f5f7fa;
+  --foreground: #1e293b;
+}
 
 @theme {
   --color-pd-red: #e11d48;
@@ -33,11 +50,11 @@
   --color-rose-500: #f43f5e;
   --color-rose-400: #fb7185;
 
-  --font-heading: 'Poppins', sans-serif;
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-pd: 'Poppins', sans-serif;
-  --font-poppins: 'Poppins', sans-serif;
-  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-pd: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-poppins: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-inter: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-logo: 'PD-Logo-Font', sans-serif;
 
   --radius-pd: 12px;
@@ -116,48 +133,112 @@
   font-style: normal;
 }
 
-:root {
-  --background: #FFFFFF;
-  --foreground: #0F172A;
-}
-
 @layer base {
+  html,
   body {
-    font-family: 'Poppins', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-weight: 300;
-    @apply bg-white text-slate-900 antialiased;
+    background-color: var(--bg-body);
+    color: var(--text-main);
+    font-family: var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Poppins', sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+  /* Clean Enterprise SaaS Hierarchy matching Admin: 400 Regular / 500 Medium / 600 SemiBold */
+  h1, h2, h3, h4, h5, h6,
+  .font-heading {
+    font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.015em;
   }
 
-  /* Descriptions, subtitles, and lead paragraphs default to Poppins Light */
-  p, 
+  p,
   .description,
   .desc,
   [data-description],
   textarea {
-    font-family: 'Poppins', sans-serif;
-    font-weight: 300;
+    font-family: var(--font-poppins), 'Poppins', sans-serif;
+    font-weight: 400;
+  }
+
+  button, input, select, textarea, th, td, label, span, a {
+    font-family: var(--font-poppins), 'Poppins', sans-serif;
   }
 }
 
-/* Poppins Light Utility Classes */
+/* Normalize overly thin (300) or overly heavy (700-900) font weights across Partner Portal */
+.font-light,
+[class*="font-light"],
 .font-poppins-light,
 .poppins-light {
-  font-family: 'Poppins', sans-serif !important;
-  font-weight: 300 !important;
+  font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+  font-weight: 400 !important;
+}
+
+.font-normal,
+[class*="font-normal"] {
+  font-weight: 400;
+}
+
+.font-medium,
+[class*="font-medium"],
+.font-semibold,
+[class*="font-semibold"],
+.font-bold,
+[class*="font-bold"],
+strong,
+b {
+  font-family: var(--font-poppins), 'Poppins', sans-serif;
+  font-weight: 500 !important;
+}
+
+.font-extrabold,
+[class*="font-extrabold"],
+.font-black,
+[class*="font-black"] {
+  font-family: var(--font-poppins), 'Poppins', sans-serif;
+  font-weight: 600 !important;
+}
+
+/* Matching Admin Card, Gradient & Sidebar Tokens */
+.grad-orange {
+  background: linear-gradient(to right, #ffbf96, #fe7096) !important;
+}
+.grad-blue {
+  background: linear-gradient(to right, #90caf9, #047edf 99%) !important;
+}
+.grad-green {
+  background: linear-gradient(to right, #84d9d2, #07cdae) !important;
+}
+.grad-purple {
+  background: linear-gradient(to right, var(--party-red), var(--party-purple), var(--party-blue)) !important;
+}
+.grad-brand {
+  background: linear-gradient(135deg, var(--party-red), var(--party-purple)) !important;
+}
+
+.purple-card {
+  @apply rounded-xl border border-slate-200/70 shadow-sm overflow-hidden;
+  background-color: #ffffff;
+}
+
+.sidebar-nav-link {
+  @apply flex items-center gap-3 px-6 py-2.5 text-[13.5px] transition-all text-[#475569] hover:text-[#9d50bb] hover:bg-[#f6f3fa];
+  font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+  font-weight: 400 !important;
+}
+
+.sidebar-nav-link.active {
+  @apply text-[#9d50bb] bg-[#f6f3fa]/70;
+  font-weight: 600 !important;
 }
 
 /* Rounded Cards */
 .pd-card {
-  @apply bg-white rounded-[16px] border border-slate-100 shadow-[0_5px_15px_-5px_rgba(0,0,0,0.05)] transition-all duration-300;
+  @apply bg-white rounded-xl border border-slate-200/70 shadow-sm transition-all duration-300;
 }
 .pd-card:hover {
-  @apply shadow-[0_15px_30px_-10px_rgba(0,0,0,0.1)];
+  @apply shadow-md;
 }
 
 /* Primary Button Style */

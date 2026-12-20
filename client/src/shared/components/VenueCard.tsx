@@ -1,8 +1,10 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MapPin, Star, Heart, Users, ArrowRight, Eye, IndianRupee, Car, Wind, Zap, Utensils, Music, Wine, Accessibility, Wifi, Shield, Bed, Tent, PartyPopper, CheckCircle } from 'lucide-react';
 import { Venue } from '@/data/venues';
+import { getVenueCanonicalPath } from '@/shared/utils/seo-utils';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination, Navigation } from 'swiper/modules';
 import 'swiper/css';
@@ -46,6 +48,38 @@ const getAmenityIcon = (amenity: string) => {
 };
 
 export default function VenueCard({ venue: v }: VenueCardProps) {
+  const [isWishlisted, setIsWishlisted] = useState(false);
+
+  useEffect(() => {
+    const syncWishlist = () => {
+      try {
+        const list: string[] = JSON.parse(localStorage.getItem('partydial_wishlist') || '[]');
+        setIsWishlisted(Array.isArray(list) && list.includes(v.id));
+      } catch {
+        setIsWishlisted(false);
+      }
+    };
+    syncWishlist();
+    window.addEventListener('wishlist-change', syncWishlist);
+    return () => window.removeEventListener('wishlist-change', syncWishlist);
+  }, [v.id]);
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const raw = localStorage.getItem('partydial_wishlist');
+      const current: string[] = raw ? JSON.parse(raw) : [];
+      const list = Array.isArray(current) ? current : [];
+      const next = list.includes(v.id) ? list.filter((id) => id !== v.id) : [...list, v.id];
+      localStorage.setItem('partydial_wishlist', JSON.stringify(next));
+      setIsWishlisted(next.includes(v.id));
+      window.dispatchEvent(new Event('wishlist-change'));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   return (
     <div 
       key={v.id}
@@ -72,7 +106,10 @@ export default function VenueCard({ venue: v }: VenueCardProps) {
               <SwiperSlide key={i} className="w-full h-full">
                 <img 
                   src={imgUrl} 
-                  alt={`${v.name} - ${i + 1}`} 
+                  alt={v.altCategoryLabel ? `${v.name} ${v.altCategoryLabel} ${v.city}` : `${v.name} ${v.type} ${v.city}`}
+                  width={640}
+                  height={384}
+                  decoding="async"
                   className="w-full h-full object-cover transition-transform duration-700 ease-in-out group-hover:scale-105" 
                   loading="lazy" 
                 />
@@ -98,8 +135,13 @@ export default function VenueCard({ venue: v }: VenueCardProps) {
           </div>
           
           {/* Favorite Button */}
-          <button className="bg-white p-2.5 rounded-full shadow-md text-pd-purple/70 hover:text-pd-purple transition-colors">
-            <Heart size={16} />
+          <button
+            type="button"
+            onClick={handleToggleWishlist}
+            aria-label={isWishlisted ? `Remove ${v.name} from saved venues` : `Save ${v.name} to wishlist`}
+            className="bg-white p-2.5 rounded-full shadow-md text-pd-purple/70 hover:text-pd-purple transition-colors cursor-pointer"
+          >
+            <Heart size={16} className={isWishlisted ? 'fill-pd-pink text-pd-pink' : ''} />
           </button>
         </div>
 
@@ -188,9 +230,14 @@ export default function VenueCard({ venue: v }: VenueCardProps) {
 
         {/* Buttons */}
         <div className="flex items-center gap-3 w-full mt-auto">
-          <Link href={`/venues/${v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${v.id}`} className="flex-1">
-            <button className="w-full py-3.5 rounded-xl text-[13px] font-bold text-pd-purple bg-white border border-pd-purple/30 hover:bg-pd-purple/5 transition-all flex items-center justify-center gap-2">
-              <Eye size={16} className="text-pd-purple" /> View Details
+          <Link
+            href={v.canonicalPath || getVenueCanonicalPath({ $id: v.id, name: v.name, city: v.city, venueType: v.type })}
+            prefetch={false}
+            aria-label={`View ${v.name} in ${v.city}`}
+            className="flex-1"
+          >
+            <button type="button" className="w-full py-3.5 rounded-xl text-[13px] font-bold text-pd-purple bg-white border border-pd-purple/30 hover:bg-pd-purple/5 transition-all flex items-center justify-center gap-2 cursor-pointer">
+              <Eye size={16} className="text-pd-purple" /> View Venue
             </button>
           </Link>
           <button 

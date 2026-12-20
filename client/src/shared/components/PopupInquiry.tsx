@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -55,6 +56,12 @@ function getApiBaseUrl() {
 }
 
 export default function PopupInquiry() {
+  const pathname = usePathname();
+  const isPartyRoute =
+    pathname?.startsWith('/parties') ||
+    pathname?.startsWith('/host-party') ||
+    pathname?.startsWith('/my-tickets') ||
+    pathname?.startsWith('/terms');
   const [isOpen, setIsOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [step, setStep] = useState<'auth' | 'form' | 'review' | 'success'>('form');
@@ -160,16 +167,18 @@ export default function PopupInquiry() {
 
   return (
     <>
-      {/* Floating Contextual CTA Button */}
-      <button
-        type="button"
-        onClick={handleOpenClick}
-        className="fixed bottom-20 md:bottom-6 right-5 z-40 inline-flex items-center gap-2 bg-[#E11D47] hover:bg-[#be123c] text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-full shadow-[0_10px_28px_rgba(225,29,72,0.35)] transition-all hover:scale-105 active:scale-95"
-        style={{ fontFamily: 'Poppins, sans-serif' }}
-      >
-        <MessageSquareHeart size={17} />
-        <span>Get Free Quotes</span>
-      </button>
+      {/* Floating Contextual CTA Button (hidden on Host Party / Parties / My Tickets) */}
+      {!isPartyRoute && (
+        <button
+          type="button"
+          onClick={handleOpenClick}
+          className="fixed bottom-4 md:bottom-5 right-5 z-40 inline-flex items-center gap-2 bg-[#E11D47] hover:bg-[#be123c] text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-full shadow-[0_10px_28px_rgba(225,29,72,0.35)] transition-all hover:scale-105 active:scale-95"
+          style={{ fontFamily: 'Poppins, sans-serif' }}
+        >
+          <MessageSquareHeart size={17} />
+          <span>Get Free Quotes</span>
+        </button>
+      )}
 
       <AnimatePresence>
         {isOpen && (

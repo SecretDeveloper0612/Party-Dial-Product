@@ -6,78 +6,124 @@ const PLANS_COLLECTION_ID = process.env.APPWRITE_PLANS_COLLECTION_ID || 'plans';
 // Default plans to return if collection doesn't exist or is empty
 const DEFAULT_PLANS = [
   {
-    $id: 'plan_partner_pro_monthly',
-    name: 'Partner Pro Membership (Monthly)',
-    price: 7000,
-    mrp: 8999,
-    monthlyRate: 7000,
-    duration: 30,
-    billingDuration: 'monthly',
-    leadLimit: 99999,
-    features: [
-      'Unlimited Verified Leads',
-      'Direct WhatsApp & Email Alerts',
-      'Top Search & Category Placement',
-      'Full CRM & Lead Pipeline Access',
-      'Quotation Builder & Digital PDF Invoices',
-      'Venue Booking & Event Calendar',
-      'Dedicated Account Support'
-    ],
-    status: 'active'
-  },
-  {
-    $id: 'plan_partner_pro_quarterly',
-    name: 'Partner Pro Membership (Quarterly)',
-    price: 15000,
-    mrp: 26997,
-    monthlyRate: 5000,
+    $id: 'plan_above100_quarterly',
+    name: 'Partner Pro Above 100 PAX (Quarterly Plan)',
+    price: 23997,
+    mrp: 23997,
+    monthlyRate: 7999,
     duration: 90,
     billingDuration: 'quarterly',
+    paxCategory: 'above100',
+    excludesWeddingLeads: false,
     leadLimit: 99999,
     features: [
-      'Unlimited Customer Inquiries',
-      'Priority City Search Placement',
-      'Direct WhatsApp & Phone Connect',
-      'Lead CRM & Status Pipeline',
-      'Quotation & Digital Invoice Maker',
-      'Priority Email & Chat Support'
+      'For Resorts, Hotels & Venues Above 100 PAX',
+      'All Event Categories Incl. Wedding Leads',
+      'Billed ₹23,997 for 3 Months (₹7,999/mo, Incl. GST)',
+      'Unlimited Verified Customer Inquiries',
+      'Direct WhatsApp, Phone & Email Alerts',
+      'Full CRM, Quotation Builder & Digital PDF Invoices'
     ],
     status: 'active'
   },
   {
-    $id: 'plan_partner_pro_halfyearly',
-    name: 'Partner Pro Membership (Half-Yearly)',
-    price: 24000,
-    mrp: 53994,
-    monthlyRate: 4000,
+    $id: 'plan_above100_halfyearly',
+    name: 'Partner Pro Above 100 PAX (Half-Yearly Plan)',
+    price: 47994,
+    mrp: 47994,
+    monthlyRate: 7999,
     duration: 180,
     billingDuration: 'halfYearly',
+    paxCategory: 'above100',
+    excludesWeddingLeads: false,
     leadLimit: 99999,
     features: [
-      'Everything in Quarterly Plan',
-      'Billed ₹24,000 for 6 Months (₹4,000/mo)',
-      'Save 55% vs Monthly MRP',
-      'Priority Lead Dispatch Engine',
-      'Verified Partner Listing Badge'
+      'For Resorts, Hotels & Venues Above 100 PAX',
+      'All Event Categories Incl. Wedding Leads',
+      'Billed ₹47,994 for 6 Months (₹7,999/mo, Incl. GST)',
+      'Priority Lead Dispatch & Verified Partner Badge',
+      'High Category & City Search Placement'
     ],
     status: 'active'
   },
   {
-    $id: 'plan_partner_pro_yearly',
-    name: 'Partner Pro Membership (Annual)',
-    price: 42000,
-    mrp: 107988,
-    monthlyRate: 3500,
+    $id: 'plan_above100_yearly',
+    name: 'Partner Pro Above 100 PAX (Yearly Plan)',
+    price: 95988,
+    mrp: 95988,
+    monthlyRate: 7999,
     duration: 365,
     billingDuration: 'annually',
+    paxCategory: 'above100',
+    excludesWeddingLeads: false,
     leadLimit: 99999,
     features: [
-      'Everything in Half-Yearly Plan',
-      'Billed ₹42,000 for 12 Months (₹3,500/mo)',
-      'Maximum Savings: 61% off MRP',
+      'For Resorts, Hotels & Venues Above 100 PAX',
+      'All Event Categories Incl. Wedding Leads',
+      'Billed ₹95,988 for 12 Months (₹7,999/mo, Incl. GST)',
       'Highest City Ranking & Featured Spotlight',
-      'Premium Lead Routing Algorithm',
-      'Dedicated Account Manager'
+      'Dedicated Partner Growth Manager'
+    ],
+    status: 'active'
+  },
+  {
+    $id: 'plan_below100_quarterly',
+    name: 'Cafe & Restaurant Below 100 PAX (Quarterly Plan)',
+    price: 14997,
+    mrp: 14997,
+    monthlyRate: 4999,
+    duration: 90,
+    billingDuration: 'quarterly',
+    paxCategory: 'below100',
+    excludesWeddingLeads: true,
+    leadLimit: 99999,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Excludes Wedding Category Leads',
+      'Billed ₹14,997 for 3 Months (₹4,999/mo, Incl. GST)',
+      'Birthdays, Corporate, Kitty & Social Parties',
+      'Direct WhatsApp, Phone & Email Alerts',
+      'Lead CRM, Quotation Builder & PDF Invoices'
+    ],
+    status: 'active'
+  },
+  {
+    $id: 'plan_below100_halfyearly',
+    name: 'Cafe & Restaurant Below 100 PAX (Half-Yearly Plan)',
+    price: 29994,
+    mrp: 29994,
+    monthlyRate: 4999,
+    duration: 180,
+    billingDuration: 'halfYearly',
+    paxCategory: 'below100',
+    excludesWeddingLeads: true,
+    leadLimit: 99999,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Excludes Wedding Category Leads',
+      'Billed ₹29,994 for 6 Months (₹4,999/mo, Incl. GST)',
+      'Priority Lead Dispatch for <100 PAX Inquiries',
+      'Official Verified Partner Badge'
+    ],
+    status: 'active'
+  },
+  {
+    $id: 'plan_below100_yearly',
+    name: 'Cafe & Restaurant Below 100 PAX (Yearly Plan)',
+    price: 59988,
+    mrp: 59988,
+    monthlyRate: 4999,
+    duration: 365,
+    billingDuration: 'annually',
+    paxCategory: 'below100',
+    excludesWeddingLeads: true,
+    leadLimit: 99999,
+    features: [
+      'For Cafes & Restaurants Below 100 PAX',
+      'Excludes Wedding Category Leads',
+      'Billed ₹59,988 for 12 Months (₹4,999/mo, Incl. GST)',
+      'Top-Tier Search Ranking for <100 PAX',
+      'Dedicated Partner Growth Manager'
     ],
     status: 'active'
   }
@@ -89,11 +135,16 @@ exports.getAllPlans = async (req, res) => {
     // even if the database has other operational plans.
     let docs = [];
     try {
-      const result = await databases.listDocuments(DATABASE_ID, PLANS_COLLECTION_ID);
-      docs = result.documents.map(doc => ({
-        ...doc,
-        features: typeof doc.features === 'string' ? JSON.parse(doc.features) : (doc.features || [])
-      }));
+      const result = await databases.listDocuments(DATABASE_ID, PLANS_COLLECTION_ID, [Query.limit(100)]);
+      docs = result.documents.map(doc => {
+        let parsedFeatures = [];
+        try {
+          parsedFeatures = typeof doc.features === 'string' ? JSON.parse(doc.features) : (Array.isArray(doc.features) ? doc.features : []);
+        } catch {
+          parsedFeatures = [];
+        }
+        return { ...doc, features: parsedFeatures };
+      });
     } catch (dbErr) {
       console.log("Database plans not found, using professional defaults only.");
     }
@@ -150,6 +201,30 @@ exports.updatePlan = async (req, res) => {
   try {
     const { id } = req.params;
     const { name, price, duration, leadLimit, features, status } = req.body;
+
+    // Support updating seeded professional plans in-memory even if not yet stored in Appwrite
+    const defaultMatch = DEFAULT_PLANS.find((p) => p.$id === id);
+    if (defaultMatch) {
+      if (name) defaultMatch.name = name;
+      if (price !== undefined) defaultMatch.price = parseInt(price);
+      if (duration !== undefined) defaultMatch.duration = parseInt(duration);
+      if (leadLimit !== undefined) defaultMatch.leadLimit = parseInt(leadLimit);
+      if (features) defaultMatch.features = Array.isArray(features) ? features : defaultMatch.features;
+      if (status) defaultMatch.status = status;
+      try {
+        await databases.updateDocument(DATABASE_ID, PLANS_COLLECTION_ID, id, {
+          ...(name ? { name } : {}),
+          ...(price !== undefined ? { price: parseInt(price) } : {}),
+          ...(duration !== undefined ? { duration: parseInt(duration) } : {}),
+          ...(leadLimit !== undefined ? { leadLimit: parseInt(leadLimit) } : {}),
+          ...(features ? { features: Array.isArray(features) ? JSON.stringify(features) : '[]' } : {}),
+          ...(status ? { status } : {}),
+        });
+      } catch {
+        // Default plans fallback safely in memory when Appwrite document is not created
+      }
+      return res.json({ status: 'success', data: defaultMatch });
+    }
 
     const planData = {};
     if (name) planData.name = name;

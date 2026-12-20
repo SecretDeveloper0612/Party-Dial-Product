@@ -1,0 +1,795 @@
+{
+  "policy": {
+    "autoModeEnabled": true,
+    "weights": {
+      "distanceLocality": 25,
+      "budgetFit": 20,
+      "capacityFit": 15,
+      "planTier": 15,
+      "responseHistory": 15,
+      "fairness": 10
+    },
+    "setSize": 3,
+    "maxSets": 3,
+    "engagementTarget": 5,
+    "releaseDelayHours": 24,
+    "keepPreviousSetAccess": true,
+    "countedActions": [
+      "open",
+      "call",
+      "whatsapp"
+    ],
+    "budgetTolerancePct": 15,
+    "localityRadiusKm": 10,
+    "maxTopTierPerSet": 2,
+    "rotationLookbackLeads": 2,
+    "capMode": "soft",
+    "requirePhoneStrictly": false,
+    "above100MonthlyCap": 60,
+    "below100MonthlyCap": 45,
+    "below100AllowFallbackToAbove100": false,
+    "distributionRotationMode": "score_with_cooldown"
+  },
+  "venueControls": {},
+  "cityCursors": {},
+  "batches": [
+    {
+      "batchId": "BATCH-MXUDWU9U-Y4V",
+      "inquiryId": "INQ-MXUDWU9U",
+      "createdAt": "2026-12-19T12:19:39.693Z",
+      "segment": "above100",
+      "categoryGroup": "wedding",
+      "city": "Almora",
+      "inquiry": {
+        "name": "Test Inquiry",
+        "phone": "9876543210",
+        "email": "",
+        "eventType": "Wedding",
+        "guests": 250,
+        "eventDate": "2026-12-27",
+        "budget": "500000",
+        "location": "263601",
+        "pincode": "263601",
+        "notes": "",
+        "leadSource": "Website Inquiry"
+      },
+      "policySnapshot": {
+        "engagementTarget": 5,
+        "releaseDelayHours": 24,
+        "keepPreviousSetAccess": true,
+        "countedActions": [
+          "open",
+          "call",
+          "whatsapp"
+        ],
+        "capMode": "soft"
+      },
+      "totalEvaluated": 362,
+      "eligibleCount": 1,
+      "excludedCount": 361,
+      "excluded": [
+        {
+          "venueId": "69d8f478002e2d4c86d1",
+          "venueName": "The nest cafe,bar&restaurant",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9cc6400227693c89a",
+          "venueName": "ZORKO Brand Of Food Lovers",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9cc64002a6bea078e",
+          "venueName": "Five Elements Maplewood",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9cc64003246553704",
+          "venueName": "Sirocco The Rooftop ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9dafa0017eb15ed9c",
+          "venueName": "Rock on cafe",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9dd37000e307edb99",
+          "venueName": "Heritage resort ",
+          "city": "Garur",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69d9de5d002f328ddff3",
+          "venueName": "Swaad Restaurant ",
+          "city": "Rudrapur ",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69d9e5bd00282bfd0bce",
+          "venueName": "Aranya wood Resort ",
+          "city": "Pithoragarh",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Subscription plan \"Super Admin Override\" expired on 2026-08-15"
+        },
+        {
+          "venueId": "69d9e8d200153b73b4b0",
+          "venueName": "Aditya banquet hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69d9e96a0005161f064b",
+          "venueName": "Chillzandtoestcafe",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69da105400180880f7ca",
+          "venueName": "Halfmooncafe",
+          "city": "Nainital",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69da2e160027eca79e3f",
+          "venueName": "The villagers cafe and restaurant ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Subscription plan \"30 Day Trial\" expired on 2026-05-22"
+        },
+        {
+          "venueId": "69da3bd10038ab1b4bea",
+          "venueName": "Lagan garden",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69db52750017a14557ed",
+          "venueName": "The culture house ",
+          "city": "Kichha",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69dcadba003e12953688",
+          "venueName": "Royal banquet hall ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69dcdb40002d01d7e708",
+          "venueName": "Forest bliss resort ",
+          "city": "Vikasnagar",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69ddd0bc0019af511d1d",
+          "venueName": "Cheese and crust ",
+          "city": "Ramnagar ",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69dddb8d001905a98a79",
+          "venueName": "Hotel Baijnath Lake View and Restaurant",
+          "city": "Garur",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Trial plan has no recorded expiry date or validity period"
+        },
+        {
+          "venueId": "69df236b0004d1910e7e",
+          "venueName": "The moon cafe ",
+          "city": "Rishikesh",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e08a9d0013ca6b6c37",
+          "venueName": "River Heritage Resort ",
+          "city": "Bhikia Sain",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e0c7dc002b104d51ae",
+          "venueName": "The tahoma",
+          "city": "Nainital",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e1d4cf00198795a3f9",
+          "venueName": "Hotel amar leela",
+          "city": "Dehradun",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e1e879001b354967fe",
+          "venueName": "Milan Banquet hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e5dd7a0021797751e3",
+          "venueName": "The aries inn",
+          "city": "Dehradun",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69e616f400108aa21776",
+          "venueName": "Working",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Partner account is rejected (must be active)"
+        },
+        {
+          "venueId": "69e61819003066141964",
+          "venueName": "Edigipro",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Partner account is rejected (must be active)"
+        },
+        {
+          "venueId": "69e8a5fb0006022854bf",
+          "venueName": "PREET TECH",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Partner account is rejected (must be active)"
+        },
+        {
+          "venueId": "69ec970f001e8c29a821",
+          "venueName": "Ranveer The Garden Resort",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "LOCATION_OUTSIDE_RADIUS",
+          "reason": "Venue \"Ranveer The Garden Resort\" (Haldwani, Pincode: 263139) outside requested areas/pincodes \"263601\""
+        },
+        {
+          "venueId": "69ec9cf50025faf3c873",
+          "venueName": "Blue Night Bar& Restaurant",
+          "city": "Haldwani",
+          "segment": "below100",
+          "stage": "BELOW100_NO_WEDDING",
+          "reason": "Below 100 PAX (Cafe & Restaurant) plan excludes wedding category leads"
+        },
+        {
+          "venueId": "69ecab78002ed092f55e",
+          "venueName": "Kinara Resort & Cafe",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69f056650027b341ffac",
+          "venueName": "The Firangi Cafe",
+          "city": "Jeolikote",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69f1af42003b0beb19f3",
+          "venueName": "Namaste Corbett Resort",
+          "city": "Bailpokhra",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69f2f0720036f0cbd78e",
+          "venueName": "Pangot Himalayan view hotel",
+          "city": "Nainital (Head Office)",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69faec04001f4c868bba",
+          "venueName": "Chawala's Kitchen and Cafe",
+          "city": "Sitarganj",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "69faf4d900010cd676c2",
+          "venueName": "Moksha Cafe and Restaurant ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a59c93a002a12918c8e",
+          "venueName": "Jai nanda banquet ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a6da31a00063b55e34c",
+          "venueName": "Shanmukha Bhavan",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a830b1200381fa1a3e7",
+          "venueName": "Cedara Hotels and Retreats",
+          "city": "—",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a83eed200002e3d42da",
+          "venueName": "AARYA Hotel & SPA",
+          "city": "Ramnagar",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Subscription plan \"1 Month Plan\" expired on 2026-10-01"
+        },
+        {
+          "venueId": "6a85835e0015a88603c8",
+          "venueName": "DLS FOREST VINES RESORT ",
+          "city": "Ramnagar",
+          "segment": "above100",
+          "stage": "LOCATION_OUTSIDE_RADIUS",
+          "reason": "Venue \"DLS FOREST VINES RESORT \" (Ramnagar, Pincode: 263139) outside requested areas/pincodes \"263601\""
+        },
+        {
+          "venueId": "6a858d11001e7f448e38",
+          "venueName": "ShooLin RiverSide inn ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a87dd00002fd96eae1b",
+          "venueName": "Lake & woods resort",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Subscription plan \"1 Month Plan\" expired on 2026-10-01"
+        },
+        {
+          "venueId": "6a9a6b4b001f620ecaab",
+          "venueName": "Royal Palace Garden ",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a9bb30c001520e492dc",
+          "venueName": "The Brigadiers house",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6a9be4da000c05682513",
+          "venueName": "Treat Imperial Resort",
+          "city": "Jim Corbett,  Ramnagar ",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Subscription plan \"1 Month Access\" expired on 2026-10-08"
+        },
+        {
+          "venueId": "6aa118640029aea71b36",
+          "venueName": "ARALI BANQUET BY VILLASITA RESORT",
+          "city": "Haridwar",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6aa255f5000bb15c4af0",
+          "venueName": "Wyndham Garden Jim Corbett",
+          "city": "Ramnagar",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6aa3937a00251baa5133",
+          "venueName": "Wonderwood Corbett Resort & Spa ",
+          "city": "Ramnagar Nainital",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6aa90f7e001b4879d5ea",
+          "venueName": "Corbett the grand ",
+          "city": "Ramnagar ",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ab10c1e000fff73167a",
+          "venueName": "Soulmates Banquet Hall",
+          "city": "Dehradun",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ab21553001afbdad8f7",
+          "venueName": "Vishal Banquet & Marriage Hall",
+          "city": "Bodh Gaya",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ab9fca1001ba6b1a610",
+          "venueName": "My Venue",
+          "city": "",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6aba30db000fc1d3eaf1",
+          "venueName": "My Venue",
+          "city": "",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6abb5b6c0017b2947d08",
+          "venueName": "Royal Hotel",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Partner account is rejected (must be active)"
+        },
+        {
+          "venueId": "6abe10bb003927159dbd",
+          "venueName": "Excel Hotel & Resort, Nainital",
+          "city": "Nainital",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0ae1e000fa9464791",
+          "venueName": "test venue",
+          "city": "Delhi",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0bed70025febc949d",
+          "venueName": "Sea Hawk Hill Resort Bhimtal",
+          "city": "Bhintal",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0c06c0019fa5f1c95",
+          "venueName": "Excel Hotels & Resorts Bhimtal",
+          "city": "Bhimtal",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0c1f900344e497860",
+          "venueName": "Anant vilas resort bhimtal",
+          "city": "Bhimtal",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0c528000cce4fc509",
+          "venueName": "Shikha Resort by Eventblitz",
+          "city": "Bhimtal",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0c90b0033825a7e33",
+          "venueName": "Shyama Garden Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0ea4200002b087eb0",
+          "venueName": "Shiv Gauri Banquet Hall, Haldwani",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0eb5c00385e556ee0",
+          "venueName": "Shiv Gauri Banquet Hall, Haldwani",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0ec5b0019268cb4bc",
+          "venueName": "ghunghat banquet and party lawn",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0ede000212f98a575",
+          "venueName": "Lagan Garden Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0f082003c7c8fb678",
+          "venueName": "Shri Ram Vatika Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0f29e0034802da767",
+          "venueName": "Nandi Banquet Hall & Party Lawn",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac0f45a0000ed30d2f1",
+          "venueName": "Golden Palms - Banquet & Lawn",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac3203e003a8e3ee87d",
+          "venueName": "Sankalp Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac321ab0008e0fec51c",
+          "venueName": "Dev Durga Wedding Point",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac3232400038c650383",
+          "venueName": "Vintage Greens Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac324b90013e8e0daf1",
+          "venueName": "Harshita Garden",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac326500015d94878dc",
+          "venueName": "Amar Garden, Haldwani",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac32931002287d937a9",
+          "venueName": "Maa Jagdamba Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac32ad10017cfb20344",
+          "venueName": "Maheshwaram Banquet Hall",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac32c29003c69e78198",
+          "venueName": "Narsingh Palace Classic",
+          "city": "Haldwani ",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac3302b003e661af1e8",
+          "venueName": "Tirupati Banquet and Wedding Lawn",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac331c1002f41c54d8d",
+          "venueName": "Shri Tirupati Banquet Hall & Garden",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac334e400330917e433",
+          "venueName": "Vatika Banquet & Lawns, Haldwani",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        },
+        {
+          "venueId": "6ac3367d002f624e397d",
+          "venueName": "Gangotri Marriage Palace & Party Lawn",
+          "city": "Haldwani",
+          "segment": "above100",
+          "stage": "SUBSCRIPTION_INACTIVE",
+          "reason": "Venue is on a Free listing without an eligible paid subscription"
+        }
+      ],
+      "overflow": [],
+      "totalPoolSets": 3,
+      "sets": [
+        {
+          "setNumber": 1,
+          "rankRange": "1-3",
+          "released": true,
+          "releasedAt": "2026-12-19T12:19:39.693Z",
+          "venues": [
+            {
+              "venueId": "6b26742e003817d712c5",
+              "venueName": "Green Haven ",
+              "city": "Almora",
+              "landmark": " Gas Godam Laxmeshwar, Almora, Uttarakhand 263601",
+              "pincode": "263601",
+              "capacity": 500,
+              "segment": "above100",
+              "tier": "Silver",
+              "subscriptionPlan": "Partner Pro Above 100 PAX (Quarterly Plan)",
+              "ownerKey": "user:6b267427002abac30cf8",
+              "monthlyLeads": 0,
+              "consecutiveSet1Count": 0,
+              "rotationDemoted": false,
+              "missingPhone": true,
+              "score": 83.2,
+              "scoreBreakdown": {
+                "distanceLocality": 25,
+                "budgetFit": 17,
+                "capacityFit": 12.75,
+                "planTier": 8.7,
+                "responseHistory": 9.75,
+                "fairness": 10
+              },
+              "contactNumber": "—",
+              "contactEmail": "himanshu007@gmail.com",
+              "appwriteLeadId": "6b26765b002d04b23952",
+              "deliveryStatus": "DELIVERED",
+              "deliveredAt": "2026-12-19T12:19:39.693Z"
+            }
+          ]
+        },
+        {
+          "setNumber": 2,
+          "rankRange": "4-6",
+          "released": false,
+          "releasedAt": null,
+          "venues": []
+        },
+        {
+          "setNumber": 3,
+          "rankRange": "7-9",
+          "released": false,
+          "releasedAt": null,
+          "venues": []
+        }
+      ],
+      "currentReleasedSet": 1,
+      "engagementCount": 0,
+      "engagements": [],
+      "status": "COMPLETED_ALL_SETS",
+      "closedAt": "2026-12-20T12:35:00.073Z",
+      "closeReason": "NO_MORE_SETS_AVAILABLE",
+      "auditLog": [
+        {
+          "at": "2026-12-19T12:19:39.693Z",
+          "action": "BATCH_CREATED",
+          "detail": "Evaluated 362 venues -> 1 eligible, 361 excluded"
+        },
+        {
+          "at": "2026-12-19T12:19:39.693Z",
+          "action": "SET_1_RELEASED",
+          "detail": "Released Set 1 immediately to Green Haven  (83.2)"
+        },
+        {
+          "at": "2026-12-20T12:35:00.073Z",
+          "action": "NO_NEXT_SET",
+          "detail": "No venues queued in Set 2; marked COMPLETED_ALL_SETS."
+        }
+      ],
+      "lastSetReleasedAt": "2026-12-19T12:19:39.693Z"
+    }
+  ],
+  "engagements": []
+}

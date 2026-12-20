@@ -11,7 +11,7 @@ import AuthGuard from "@/components/AuthGuard";
 
 const poppins = Poppins({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   variable: "--font-poppins",
   display: "swap"
 });
@@ -33,7 +33,7 @@ export default function RootLayout({
         <title>PartyDial Admin</title>
         <meta name="description" content="PartyDial Administration Dashboard" />
         <link rel="icon" href="/favicon.jpg" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         {/* Google Tag Manager */}
         <Script id="google-tag-manager" strategy="afterInteractive">
           {`
@@ -44,13 +44,13 @@ export default function RootLayout({
             })(window,document,'script','dataLayer','GTM-PLPQB8V7');
           `}
         </Script>
-        {/* Google Fonts: Poppins */}
+        {/* Google Fonts: Poppins (Clean 400 / 500 / 600 weights) */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300;1,400;1,600&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
         {/* End Google Tag Manager */}
       </head>
-      <body className={`${poppins.className} ${poppins.variable} custom-scrollbar font-poppins`} suppressHydrationWarning>
+      <body className={`${poppins.className} ${poppins.variable} custom-scrollbar font-poppins antialiased`} suppressHydrationWarning>
         {/* Google Tag Manager (noscript) */}
         <noscript>
           <iframe
@@ -67,12 +67,12 @@ export default function RootLayout({
               {children}
             </div>
           ) : (
-            <div className="flex min-h-screen">
+            <div className="flex min-h-screen w-full overflow-x-hidden">
               <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-              {/* Main: no left margin on mobile, full sidebar margin on lg+ */}
-              <main className="flex-1 lg:ml-[var(--sidebar-w)] transition-[margin] duration-300 min-h-screen w-full">
+              {/* Main: no left margin on mobile, full sidebar margin on lg+; min-w-0 stops wide tables from breaking viewport width */}
+              <main className="flex-1 min-w-0 lg:ml-[var(--sidebar-w)] transition-[margin] duration-300 min-h-screen">
                 <TopBar onMenuOpen={() => setSidebarOpen(true)} />
-                <div className="p-4 sm:p-6 lg:p-10 min-h-[calc(100vh-var(--header-h))]">
+                <div className="p-3.5 sm:p-6 lg:p-8 min-h-[calc(100vh-var(--header-h))]">
                   {children}
                 </div>
               </main>

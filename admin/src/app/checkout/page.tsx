@@ -24,6 +24,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Script from "next/script";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { PARTYDIAL_PLANS } from "@/lib/plansCatalog";
 
 interface Plan {
   $id: string;
@@ -31,29 +32,72 @@ interface Plan {
   price: number;
   description: string;
   duration?: string;
+  paxCategory?: string;
+  billingDuration?: string;
+}
+
+const DEFAULT_CHECKOUT_PLANS: Plan[] = PARTYDIAL_PLANS.map((p) => ({
+  $id: p.id,
+  name: p.name,
+  price: p.totalPrice,
+  description: `${p.paxLabel} • ${p.periodLabel} (${p.excludesWeddingLeads ? 'Excludes Wedding Leads' : 'Includes Wedding Leads'})`,
+  duration: p.periodLabel,
+  paxCategory: p.paxCategory,
+  billingDuration: p.billingDuration,
+}));
+
+function matchCatalogPlan(
+  planList: Plan[],
+  planParam?: string | null,
+  planIdParam?: string | null,
+  durationParam?: string | null
+): Plan | undefined {
+  const candidates = [
+    planParam,
+    planIdParam && durationParam ? `${planIdParam}_${durationParam}` : null,
+    planIdParam ? `${planIdParam}_quarterly` : null,
+    planIdParam,
+  ]
+    .filter(Boolean)
+    .map((s) => String(s).trim().toLowerCase());
+
+  for (const cand of candidates) {
+    const exact = planList.find(
+      (pl) =>
+        pl.$id.toLowerCase() === cand ||
+        pl.$id.toLowerCase() === `plan_${cand}` ||
+        (pl.paxCategory && pl.billingDuration && `${pl.paxCategory}_${pl.billingDuration}`.toLowerCase() === cand)
+    );
+    if (exact) return exact;
+  }
+
+  for (const cand of candidates) {
+    const partial = planList.find((pl) => pl.name.toLowerCase().includes(cand));
+    if (partial) return partial;
+  }
+  return undefined;
 }
 
 function CheckoutContent() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<Plan[]>(DEFAULT_CHECKOUT_PLANS);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   
   const searchParams = useSearchParams();
+  const prePlanParam = searchParams.get('plan');
   const prePlanId = searchParams.get('planId');
+  const preBillingDuration = searchParams.get('billingDuration');
   const preVenueId = searchParams.get('venueId');
   const preAddonId = searchParams.get('addonId');
-  const preDiscount = searchParams.get('discount'); // Percentage
+  const preDiscount = searchParams.get('discount');
+  const preDiscountType = searchParams.get('discountType') || 'percent';
   const preGst = searchParams.get('gst');
   const partnerDetailsEncoded = searchParams.get('partnerDetails');
   
   // Status state (for success/fail)
   const [successData, setSuccessData] = useState<any>(null);
-  
-  const [couponCode, setCouponCode] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
-  const [couponError, setCouponError] = useState("");
   
   const [billingData, setBillingData] = useState({
     name: "",
@@ -66,12 +110,15 @@ function CheckoutContent() {
     gstNumber: ""
   });
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://party-dial-product-server.onrender.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
   useEffect(() => {
     fetchPlans();
+    if (preGst) {
+      setBillingData(prev => ({ ...prev, gstNumber: preGst }));
+    }
     if (preVenueId) {
       if (preVenueId !== 'MANUAL') {
         fetchVenueDetails(preVenueId, partnerDetailsEncoded || undefined);
@@ -87,6 +134,7 @@ function CheckoutContent() {
             city: decoded.city || prev.city,
             state: decoded.state || prev.state,
             pincode: decoded.pincode || prev.pincode,
+            gstNumber: preGst || prev.gstNumber,
           }));
         } catch (e) {
           console.error("Failed to decode partner details", e);
@@ -94,30 +142,15 @@ function CheckoutContent() {
       }
       setIsLocked(true);
     }
-  }, [preVenueId, partnerDetailsEncoded]);
+  }, [preVenueId, partnerDetailsEncoded, preGst]);
 
   const fetchPlans = async () => {
-    const professionalPlans = [
-      { $id: 'plan_partner_pro_monthly', name: 'Partner Pro Membership (Monthly)', price: 5999, description: 'Flexible 1-month commitment (₹5,999/mo)' },
-      { $id: 'plan_partner_pro_halfyearly', name: 'Partner Pro Membership (Half-Yearly)', price: 21000, description: '6-Month Plan at ₹3,500/mo (Save 56%)' },
-      { $id: 'plan_partner_pro_yearly', name: 'Partner Pro Membership (Annual)', price: 36000, description: '12-Month Plan at ₹3,000/mo (Save 62%)' },
-      { $id: 'bp50', name: '0-50 PAX Membership', price: 12045, description: 'Starter exposure for boutique venues' },
-      { $id: 'bp100', name: '50-100 PAX Membership', price: 16060, description: 'Growth plan for rising banquet halls' },
-      { $id: 'bp200', name: '100-200 PAX Membership', price: 28105, description: 'Premium tier for professional venues' },
-      { $id: 'bp500', name: '200-500 PAX Membership', price: 44895, description: 'Elite membership for major venues' },
-      { $id: 'bp1000', name: '500-1000 PAX Membership', price: 64970, description: 'Ultimate exposure for large halls' },
-      { $id: 'bp2000', name: '1000-2000 PAX Membership', price: 90155, description: 'Grand membership for mega venues' },
-      { $id: 'bp5000', name: '2000-5000 PAX Membership', price: 140160, description: 'Titan membership for destination resorts' },
-      { $id: 'bp9999', name: '5000+ PAX Membership', price: 220095, description: 'Universal membership for group owners' },
-    ];
-
     try {
       const res = await fetch(`${serverUrl}/plans`);
       const result = await res.json();
       if (result.status === "success") {
-        // Merge database plans with professional defaults
         const dbPlans = result.data || [];
-        const merged = [...professionalPlans];
+        const merged = [...DEFAULT_CHECKOUT_PLANS];
         dbPlans.forEach((dp: any) => {
           if (!merged.find(p => p.$id === dp.$id)) {
             merged.push(dp);
@@ -125,11 +158,10 @@ function CheckoutContent() {
         });
         setPlans(merged);
       } else {
-        setPlans(professionalPlans);
+        setPlans(DEFAULT_CHECKOUT_PLANS);
       }
-    } catch (e) {
-      console.error("Failed to fetch plans, using professional defaults.");
-      setPlans(professionalPlans);
+    } catch {
+      setPlans(DEFAULT_CHECKOUT_PLANS);
     }
   };
 
@@ -144,18 +176,25 @@ function CheckoutContent() {
         if (overrideData) {
           try {
             overrides = JSON.parse(decodeURIComponent(escape(atob(overrideData))));
-          } catch (e) {}
+          } catch {}
         }
+
+        let billingMeta: any = {};
+        try {
+          if (v.billingDetails) {
+            billingMeta = typeof v.billingDetails === 'string' ? JSON.parse(v.billingDetails) : v.billingDetails;
+          }
+        } catch {}
 
         setBillingData({
           name: overrides.name || overrides.owner || v.venueName || v.name || "",
-          email: overrides.email || v.contactEmail || v.ownerEmail || v.email || "",
+          email: overrides.email || v.contactEmail || v.ownerEmail || v.email || billingMeta.email || "",
           mobile: overrides.phone || v.contactNumber || v.phoneNumber || v.phone || "",
-          address: overrides.address || v.address || "",
-          city: overrides.city || v.city || "",
-          state: overrides.state || v.state || "",
-          pincode: overrides.pincode || v.pincode || "",
-          gstNumber: preGst || v.gstNumber || ""
+          address: overrides.address || billingMeta.address || v.landmark || v.address || "",
+          city: overrides.city || v.city || billingMeta.city || "",
+          state: overrides.state || v.state || billingMeta.state || "",
+          pincode: overrides.pincode || v.pincode || billingMeta.pincode || "",
+          gstNumber: preGst || billingMeta.gstNumber || v.gstNumber || ""
         });
       }
     } catch (err) {
@@ -165,14 +204,14 @@ function CheckoutContent() {
 
   // 3. Handle Pre-selected Plan
   useEffect(() => {
-    if (prePlanId && plans.length > 0) {
-      const p = plans.find(pl => pl.$id === prePlanId || pl.name.toLowerCase().includes(prePlanId.toLowerCase()));
+    if ((prePlanParam || prePlanId) && plans.length > 0) {
+      const p = matchCatalogPlan(plans, prePlanParam, prePlanId, preBillingDuration);
       if (p) {
         setSelectedPlan(p);
-        setStep(preVenueId ? 3 : 2); // Skip directly to Review if venue is pre-identified
+        setStep(preVenueId ? 3 : 2);
       }
     }
-  }, [prePlanId, plans, preVenueId]);
+  }, [prePlanParam, prePlanId, preBillingDuration, plans, preVenueId]);
 
   const validateBilling = () => {
     if (!billingData.name || !billingData.email || !billingData.mobile || !billingData.address || !billingData.city || !billingData.state || !billingData.pincode) {
@@ -184,30 +223,6 @@ function CheckoutContent() {
       return false;
     }
     return true;
-  };
-
-  const applyCoupon = async () => {
-    if (!couponCode) return;
-    setLoading(true);
-    setCouponError("");
-    try {
-      const res = await fetch(`${serverUrl}/coupons/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: couponCode })
-      });
-      const result = await res.json();
-      if (result.status === "success") {
-        setAppliedCoupon(result.data);
-      } else {
-        setCouponError(result.message || "Invalid coupon code");
-        setAppliedCoupon(null);
-      }
-    } catch (err) {
-      setCouponError("Network error. Try again.");
-    } finally {
-      setLoading(false);
-    }
   };
 
   const calculateTotal = () => {
@@ -226,19 +241,18 @@ function CheckoutContent() {
     let discount = 0;
 
     if (preDiscount) {
-       discount = (subtotal * parseFloat(preDiscount)) / 100;
+       const numericDiscount = parseFloat(preDiscount) || 0;
+       if (preDiscountType === 'value') {
+         discount = Math.min(subtotal, Math.round(numericDiscount));
+       } else {
+         discount = Math.round((subtotal * numericDiscount) / 100);
+       }
     }
 
-    if (appliedCoupon) {
-      if (appliedCoupon.discountType === 'percentage') {
-        discount += (subtotal * appliedCoupon.discountValue) / 100;
-      } else {
-        discount += appliedCoupon.discountValue;
-      }
-    }
     const afterDiscount = Math.max(0, subtotal - discount);
-    const gst = Math.round(afterDiscount * 0.18);
-    const total = Math.round(afterDiscount + gst);
+    // Plan prices already include 18% GST — avoid charging GST twice
+    const gst = Math.round(afterDiscount - afterDiscount / 1.18);
+    const total = Math.round(afterDiscount);
     
     return {
       base: subtotal,
@@ -290,11 +304,12 @@ function CheckoutContent() {
                             ownerEmail: billingData.email,
                             planId: selectedPlan.$id,
                             planName: selectedPlan.name,
+                            billingDuration: selectedPlan.billingDuration || preBillingDuration || undefined,
                             addonId: preAddonId,
                             discountPercent: preDiscount,
                             amount: totals.total,
                             billingDetails: billingData,
-                            couponUsed: appliedCoupon?.code || null
+                            couponUsed: null
                         })
                     });
                     const result = await verifyRes.json();
@@ -373,7 +388,7 @@ function CheckoutContent() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {plans
-                  .filter(p => !prePlanId || selectedPlan?.$id === p.$id)
+                  .filter(p => !selectedPlan || !(prePlanParam || prePlanId) || selectedPlan.$id === p.$id)
                   .map((p) => (
                     <button 
                       key={p.$id}
@@ -409,7 +424,7 @@ function CheckoutContent() {
                     onClick={() => setStep(2)}
                     className="px-12 h-16 grad-brand text-white rounded-2xl text-sm font-black uppercase tracking-widest shadow-xl shadow-purple-500/20 hover:scale-105 transition-all flex items-center gap-3 disabled:opacity-30"
                  >
-                    Next Session <ArrowRight size={20} />
+                    Continue <ArrowRight size={20} />
                  </button>
               </div>
             </motion.div>
@@ -427,7 +442,7 @@ function CheckoutContent() {
                  <div className="bg-slate-900 p-8 text-white relative">
                     <div className="relative z-10">
                        <h2 className="text-2xl font-black tracking-tight">Billing Information</h2>
-                       <p className="text-white/40 text-sm font-medium mt-1">Details for your tax-compliant invoice</p>
+                       <p className="text-white/40 text-sm font-medium mt-1">Details for your subscription billing record</p>
                     </div>
                     <MapPin size={60} className="absolute right-[-10px] top-[-10px] text-white/5 rotate-12" />
                  </div>
@@ -448,7 +463,7 @@ function CheckoutContent() {
                               type="text"
                               readOnly={isLocked}
                               value={billingData.name}
-                              placeholder="Name on Invoice"
+                              placeholder="Venue / Business Name"
                               onChange={(e) => setBillingData({...billingData, name: e.target.value})}
                               className={cn("w-full h-14 border border-slate-200 rounded-xl px-5 pl-12 text-sm font-bold outline-none focus:border-[#b66dff] focus:bg-white transition-all", isLocked ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-800")}
                             />
@@ -462,7 +477,7 @@ function CheckoutContent() {
                               type="email"
                               readOnly={isLocked}
                               value={billingData.email}
-                              placeholder="For your invoice"
+                              placeholder="For payment confirmation"
                               onChange={(e) => setBillingData({...billingData, email: e.target.value})}
                               className={cn("w-full h-14 border border-slate-200 rounded-xl px-5 pl-12 text-sm font-bold outline-none focus:border-[#b66dff] focus:bg-white transition-all", isLocked ? "bg-slate-100 text-slate-500" : "bg-slate-50 text-slate-800")}
                             />
@@ -697,8 +712,8 @@ function CheckoutContent() {
               </div>
               <h2 className="text-3xl font-black text-slate-800 tracking-tight mb-4">Payment Successful!</h2>
               <p className="text-slate-500 font-medium leading-relaxed mb-8">
-                Your subscription has been activated. A tax invoice has been sent to 
-                <span className="font-bold text-slate-700"> {billingData.email}</span>.
+                Your subscription has been activated. Payment confirmation has been sent to 
+                <span className="font-bold text-slate-700"> {billingData.email}</span>. GST tax invoices are shared manually by our billing team on request.
               </p>
               <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-xl mb-8">
                  <div className="flex items-center justify-between mb-2">

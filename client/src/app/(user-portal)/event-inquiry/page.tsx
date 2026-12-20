@@ -15,7 +15,6 @@ import {
   User,
   CheckCircle2,
   ArrowRight,
-  Sparkles,
   ChevronDown,
   X,
   Search,
@@ -32,6 +31,8 @@ import {
   BadgePercent
 } from 'lucide-react';
 import { account, ID } from '@/lib/appwrite';
+import { trackSeoEvent } from '@/shared/utils/analytics';
+import { resolveCategoryConfig, resolveCityConfig } from '@/shared/utils/seo-utils';
 
 // Master Event Types List
 const EVENT_TYPES = [
@@ -263,6 +264,50 @@ function EventInquiryContent() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isLoadingPincode, setIsLoadingPincode] = useState(false);
   const locationRef = useRef<HTMLDivElement>(null);
+  const prefilledFromQueryRef = useRef(false);
+
+  // Pre-fill city & category when navigated from SEO landing pages (?city=...&category=...)
+  useEffect(() => {
+    if (prefilledFromQueryRef.current) return;
+    const cityParam = searchParams.get('city');
+    const categoryParam = searchParams.get('category');
+    if (!cityParam && !categoryParam) return;
+    prefilledFromQueryRef.current = true;
+
+    if (cityParam) {
+      const cityCfg = resolveCityConfig(cityParam);
+      const cityName = cityCfg?.name || cityParam.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      setSelectedLocations((prev) => {
+        if (prev.length > 0) return prev;
+        return [{ id: `city-${cityName.toLowerCase()}`, display: cityName, name: cityName }];
+      });
+    }
+
+    if (categoryParam) {
+      const catCfg = resolveCategoryConfig(categoryParam);
+      const slug = catCfg?.slug || '';
+      const mappedEventType =
+        slug === 'wedding-venues' || slug === 'marriage-gardens'
+          ? 'Wedding'
+          : slug === 'birthday-party-venues'
+          ? 'Adult Birthday Party'
+          : slug === 'corporate-event-venues'
+          ? 'Corporate Meetings'
+          : EVENT_TYPES.find((et) => et.toLowerCase() === (catCfg?.name || categoryParam).toLowerCase()) ||
+            EVENT_TYPES.find((et) => et.toLowerCase().includes((catCfg?.singular || categoryParam).toLowerCase())) ||
+            '';
+
+      if (mappedEventType) {
+        setFormData((prev) => ({ ...prev, eventType: prev.eventType || mappedEventType }));
+      } else if (catCfg?.name || categoryParam) {
+        setFormData((prev) => ({
+          ...prev,
+          eventType: prev.eventType || 'Other',
+          otherEventType: prev.otherEventType || catCfg?.name || categoryParam,
+        }));
+      }
+    }
+  }, [searchParams]);
 
   // Minimum allowed date is today
   const todayStr = useMemo(() => {
@@ -454,7 +499,9 @@ function EventInquiryContent() {
     const timer = setTimeout(async () => {
       try {
         setIsCheckingCapacity(true);
-        const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com';
+        const cleanBase = rawBase.replace(/\/+$/, '');
+        const baseUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
         const url = `${baseUrl}/leads/check-capacity?location=${encodeURIComponent(loc)}&guests=${rawGuests}`;
         const res = await fetch(url);
         if (res.ok) {
@@ -677,8 +724,9 @@ function EventInquiryContent() {
     setIsSubmitting(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005';
-      const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com';
+      const cleanBase = base.replace(/\/+$/, '');
+      const baseUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
 
       const finalEventType =
         formData.eventType === 'Other' && formData.otherEventType.trim()
@@ -765,6 +813,11 @@ function EventInquiryContent() {
       setMatchCount(typeof data.matchCount === 'number' ? data.matchCount : 0);
       setDistributionStatus(data.distributionStatus || (data.matchCount > 0 ? 'Distributed' : 'Unmatched'));
       setMatchedVenues(Array.isArray(data.eligibleVenues) ? data.eligibleVenues : []);
+      trackSeoEvent('venue_enquiry_submit', {
+        city: locationString,
+        category: finalEventType,
+        sourcePage: '/event-inquiry',
+      });
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
@@ -949,7 +1002,7 @@ function EventInquiryContent() {
               {/* LEFT SIDE: CAMPAIGN VISUAL ONLY (Hidden on mobile responsive, visible on lg screens) */}
               <div className="hidden lg:flex lg:col-span-5 relative bg-pink-50/30 overflow-hidden lg:min-h-full items-center justify-center">
                 <Image
-                  src="/about/partydial-inquiry-girl.jpg"
+                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1200&q=80"
                   alt="PartyDial Event Inquiry"
                   fill
                   priority

@@ -1,11 +1,13 @@
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const getAppwriteImageUrl = (fileId: string | any) => {
-  if (!fileId) return "/gallery/interior.png";
+  if (!fileId) return STOCK_PHOTOS.royalBallroom;
   
   // Handle object structure: { id: "...", category: "..." }
   const id = typeof fileId === 'string' ? fileId : (fileId.id || fileId.$id);
   
-  if (!id) return "/gallery/interior.png";
+  if (!id) return STOCK_PHOTOS.royalBallroom;
 
   // If it's already a full URL or a local path, return it directly
   if (id.startsWith('http') || id.startsWith('/') || id.startsWith('file:')) {

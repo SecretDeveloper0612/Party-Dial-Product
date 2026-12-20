@@ -1,8 +1,10 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { MapPin, Star, Heart, IndianRupee, Users, Eye, ArrowRight, Car, Wind, Zap, Utensils, Music, Wine, Accessibility, Wifi, Shield, Bed, Tent, PartyPopper, CheckCircle } from 'lucide-react';
 import { Venue } from '@/data/venues';
+import { getVenueCanonicalPath } from '@/shared/utils/seo-utils';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination, Navigation } from 'swiper/modules';
 import 'swiper/css';
@@ -34,7 +36,40 @@ const getAmenityIcon = (amenity: string) => {
 };
 
 export default function MinimalVenueCard({ venue: v }: VenueCardProps) {
-  const venueSlug = `/venues/${v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${v.id}`;
+  const venueSlug =
+    v.canonicalPath ||
+    getVenueCanonicalPath({ $id: v.id, name: v.name, city: v.city, venueType: v.type });
+  const [isWishlisted, setIsWishlisted] = useState(false);
+
+  useEffect(() => {
+    const syncWishlist = () => {
+      try {
+        const list: string[] = JSON.parse(localStorage.getItem('partydial_wishlist') || '[]');
+        setIsWishlisted(Array.isArray(list) && list.includes(v.id));
+      } catch {
+        setIsWishlisted(false);
+      }
+    };
+    syncWishlist();
+    window.addEventListener('wishlist-change', syncWishlist);
+    return () => window.removeEventListener('wishlist-change', syncWishlist);
+  }, [v.id]);
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const raw = localStorage.getItem('partydial_wishlist');
+      const current: string[] = raw ? JSON.parse(raw) : [];
+      const list = Array.isArray(current) ? current : [];
+      const next = list.includes(v.id) ? list.filter((id) => id !== v.id) : [...list, v.id];
+      localStorage.setItem('partydial_wishlist', JSON.stringify(next));
+      setIsWishlisted(next.includes(v.id));
+      window.dispatchEvent(new Event('wishlist-change'));
+    } catch {
+      // ignore storage errors
+    }
+  };
   
   // Format amenities for pills
   const pillAmenities = v.amenities ? v.amenities.slice(0, 3) : [];
@@ -90,8 +125,13 @@ export default function MinimalVenueCard({ venue: v }: VenueCardProps) {
 
 
         {/* Favorite Button */}
-        <button className="absolute top-3 right-3 z-10 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md hover:scale-105 transition-transform">
-          <Heart size={16} className="text-slate-300 hover:fill-pd-pink hover:stroke-pd-pink transition-colors" />
+        <button
+          type="button"
+          onClick={handleToggleWishlist}
+          aria-label={isWishlisted ? `Remove ${v.name} from saved venues` : `Save ${v.name} to wishlist`}
+          className="absolute top-3 right-3 z-10 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md hover:scale-105 transition-transform cursor-pointer"
+        >
+          <Heart size={16} className={isWishlisted ? 'fill-pd-pink stroke-pd-pink text-pd-pink' : 'text-slate-300 hover:fill-pd-pink hover:stroke-pd-pink transition-colors'} />
         </button>
 
         {/* Location Pill */}
@@ -105,7 +145,7 @@ export default function MinimalVenueCard({ venue: v }: VenueCardProps) {
         
         {/* Title Row */}
         <div className="flex items-start justify-between gap-2 mb-1">
-          <Link href={venueSlug} className="flex-1">
+          <Link href={venueSlug} prefetch={false} className="flex-1">
             <h3 className="text-[20px] font-bold text-[#1a1f36] leading-tight line-clamp-1 hover:text-indigo-600 transition-colors">
               {v.name}
             </h3>
@@ -173,6 +213,7 @@ export default function MinimalVenueCard({ venue: v }: VenueCardProps) {
         <div className="flex items-center gap-2 w-full mt-auto">
             <Link 
               href={venueSlug}
+              prefetch={false}
               className="flex-1 h-10 bg-white border-2 border-indigo-100 hover:border-indigo-500 text-indigo-600 font-bold rounded-xl text-[12px] flex items-center justify-center gap-1.5 transition-all active:scale-95 px-2"
             >
               <Eye size={14} strokeWidth={2.5} /> View

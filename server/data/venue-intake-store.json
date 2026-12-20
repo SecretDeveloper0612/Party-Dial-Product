@@ -1,0 +1,288 @@
+{
+  "6b1636e6002b8f0c12b4": {
+    "venueId": "6b1636e6002b8f0c12b4",
+    "status": "completed",
+    "visibility": {
+      "showMinimumRequirements": true,
+      "showPricingDisplay": true,
+      "showPaymentAndCancellation": true,
+      "showFoodAlcoholVendors": true,
+      "showFacilities": true,
+      "showDisallowedCategories": true,
+      "showBlackoutDates": false
+    },
+    "basics": {
+      "venueName": "The Mountain Quail Hotel & Resort",
+      "venueType": "Hotel",
+      "area": "",
+      "city": "Mussoorie",
+      "mapPin": "",
+      "landmark": "Zero Point Old Kempty Fall Road Charleville Mussoorie Mussorie Range Uttarakhand 248179 India",
+      "contactName": "Dilpreet",
+      "contactMobile": "9999152381",
+      "contactWhatsapp": "9999152381",
+      "responseHours": "10:00 AM – 8:00 PM",
+      "spaceCount": 1
+    },
+    "partyCategories": {
+      "allowedCategories": [],
+      "mostPopularCategory": "",
+      "differentRulesPerCategory": false,
+      "disallowedCategories": [],
+      "disallowedReason": "",
+      "dayTimeLimits": ""
+    },
+    "categoryOverrides": [],
+    "minimumRequirements": {
+      "minimumGuests": "50",
+      "pricingBasis": "minimum_guarantee",
+      "chargedOnMinimumGuarantee": true,
+      "minimumSpendType": "F&B",
+      "minimumSpend": "50000",
+      "exclusiveBookingCompulsory": false,
+      "exclusiveFlatCharge": "",
+      "fullResortBooking": true,
+      "minimumRooms": "15",
+      "fullResortInclusivePrice": "49998",
+      "minimumNights": "1",
+      "minimumBookingHours": "5",
+      "minimumLeadTimeDays": "7",
+      "weekendPeakTable": [
+        {
+          "occasion": "Weekends",
+          "minimumGuests": "",
+          "minimumSpend": "",
+          "notes": ""
+        },
+        {
+          "occasion": "Peak Season",
+          "minimumGuests": "",
+          "minimumSpend": "",
+          "notes": ""
+        },
+        {
+          "occasion": "Festivals",
+          "minimumGuests": "",
+          "minimumSpend": "",
+          "notes": ""
+        }
+      ],
+      "acceptsSmallGroups": false,
+      "smallGroupPrice": "",
+      "smallGroupPricingMode": "Per-head rate",
+      "guaranteeAppliesTo": "Food",
+      "allowGuestAdjustmentLater": true,
+      "adjustmentAllowedDaysBefore": "3"
+    },
+    "spaces": [
+      {
+        "id": "space-1",
+        "name": "Main Banquet / Lawn",
+        "setting": "Indoor",
+        "ac": "AC",
+        "coverType": "Covered",
+        "floatingMin": "15",
+        "floatingMax": "55",
+        "banquetMin": "15",
+        "banquetMax": "55",
+        "theatreMin": "",
+        "theatreMax": "",
+        "canCombine": false,
+        "parallelEventsAllowed": false,
+        "slots": {
+          "lunch": {
+            "enabled": true,
+            "start": "12:00",
+            "end": "16:00"
+          },
+          "dinner": {
+            "enabled": true,
+            "start": "19:00",
+            "end": "23:30"
+          },
+          "night": {
+            "enabled": false,
+            "start": "22:00",
+            "end": "02:00"
+          },
+          "fullDay": {
+            "enabled": false,
+            "start": "09:00",
+            "end": "23:30"
+          },
+          "hourly": {
+            "enabled": false,
+            "start": "",
+            "end": ""
+          }
+        },
+        "setupTime": "2 hours prior",
+        "extraHourCharge": "",
+        "musicCutoff": "22:00",
+        "closingTime": "23:30",
+        "spacePhotos": [],
+        "minimumGuestsOverride": "",
+        "minimumSpendOverride": ""
+      }
+    ],
+    "blackoutDates": "",
+    "peakSeasonDates": "",
+    "pricingDisplay": {
+      "models": [
+        "Per Plate"
+      ],
+      "rateTable": [
+        {
+          "slabLabel": "Up to 50 PAX",
+          "weekday": "",
+          "weekend": "55",
+          "peakSeason": "55",
+          "offSeason": "55"
+        },
+        {
+          "slabLabel": "51 – 100 PAX",
+          "weekday": "55",
+          "weekend": "55",
+          "peakSeason": "55",
+          "offSeason": "55"
+        },
+        {
+          "slabLabel": "101 – 250 PAX",
+          "weekday": "55",
+          "weekend": "55",
+          "peakSeason": "55",
+          "offSeason": "55"
+        },
+        {
+          "slabLabel": "251 – 500 PAX",
+          "weekday": "",
+          "weekend": "",
+          "peakSeason": "",
+          "offSeason": "55"
+        },
+        {
+          "slabLabel": "500+ PAX",
+          "weekday": "",
+          "weekend": "",
+          "peakSeason": "55",
+          "offSeason": ""
+        }
+      ],
+      "vegRate": "",
+      "nonVegRate": "",
+      "jainRate": "",
+      "taxMode": "Exclusive of GST & Service Charge",
+      "roomRate": "",
+      "freeRoomsIncluded": "0",
+      "extraGuestCharge": "",
+      "discountsOffer": "",
+      "rentalAndCateringMode": "Charged together"
+    },
+    "paymentTerms": {
+      "tokenType": "percent",
+      "tokenAmount": "25",
+      "paymentSchedule": [
+        {
+          "milestone": "At Booking / Token",
+          "percent": "25"
+        },
+        {
+          "milestone": "30 Days Before Event",
+          "percent": "25"
+        },
+        {
+          "milestone": "7 Days Before Event",
+          "percent": "40"
+        },
+        {
+          "milestone": "Event Day",
+          "percent": "10"
+        }
+      ],
+      "acceptedModes": [
+        "UPI",
+        "NEFT",
+        "Card",
+        "Cash"
+      ],
+      "securityDepositAmount": "",
+      "securityDepositRefundDays": "3",
+      "cancellationSlabs": [
+        {
+          "windowLabel": "More than 60 days before",
+          "refundPercent": "75"
+        },
+        {
+          "windowLabel": "30 – 60 days before",
+          "refundPercent": "50"
+        },
+        {
+          "windowLabel": "15 – 30 days before",
+          "refundPercent": "25"
+        },
+        {
+          "windowLabel": "Under 15 days before",
+          "refundPercent": "0"
+        }
+      ],
+      "nonRefundablePortion": "Token booking amount",
+      "reschedulingRules": "",
+      "reschedulingFee": "",
+      "advanceAdjustableNewDate": true
+    },
+    "foodAlcoholVendors": {
+      "cateringPolicy": "In-house only",
+      "outsideCateringFeePerPlate": "",
+      "menuTypes": [
+        "Veg Only",
+        "Non-Veg"
+      ],
+      "menuPackages": [
+        {
+          "name": "Standard Banquet Menu",
+          "price": "",
+          "items": ""
+        }
+      ],
+      "alcoholPolicy": "Not allowed",
+      "byobCorkageFee": "",
+      "decorPolicy": "Both",
+      "outsideDecorFee": "",
+      "djAllowed": true,
+      "musicTimeLimit": "22:00",
+      "outsidePhotoMakeupAllowed": true,
+      "outsideVendorFee": "",
+      "fireworksAllowed": false,
+      "coldPyroAllowed": true,
+      "baraatAllowed": true
+    },
+    "facilities": {
+      "parkingCars": "",
+      "parkingBuses": "",
+      "powerBackup": true,
+      "acAvailable": true,
+      "wifiAvailable": true,
+      "stageAvailable": true,
+      "bridalRoomAvailable": true,
+      "liftAvailable": false,
+      "roomsCount": "",
+      "roomsAvgRate": "",
+      "checkInTime": "14:00",
+      "checkOutTime": "11:00",
+      "smokingAllowed": false,
+      "petsAllowed": false,
+      "kidsAllowed": true,
+      "outsideCakeAllowed": true,
+      "rateCardUrl": "",
+      "siteVisitTimings": "11:00 AM – 7:00 PM",
+      "declarationAccepted": true
+    },
+    "seoInternal": {
+      "seoKeywords": "",
+      "seoMetaDescription": "",
+      "internalCallNotes": "",
+      "verifiedByAgent": ""
+    },
+    "updatedAt": "2026-12-19T15:14:23.270Z"
+  }
+}

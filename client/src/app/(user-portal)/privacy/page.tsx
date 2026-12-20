@@ -1,6 +1,17 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { ArrowLeft, Shield, Lock, Eye, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
+import { getSiteUrl } from '@/config/seo-data';
+
+const siteUrl = getSiteUrl();
+
+export const metadata: Metadata = {
+  title: 'Privacy Policy | PartyDial',
+  description:
+    'Read PartyDial’s Privacy Policy explaining how we collect, use, store, and safeguard customer and partner information under Indian data protection laws.',
+  alternates: { canonical: `${siteUrl}/privacy` },
+};
 
 export default function PrivacyPolicyPage() {
   return (

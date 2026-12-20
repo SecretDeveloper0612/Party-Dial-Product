@@ -6,7 +6,10 @@ import Tesseract from 'tesseract.js';
 interface VerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  venueProfile: any;
+  venueProfile: {
+    $id?: string;
+    billingDetails?: string | Record<string, unknown>;
+  } | null;
 }
 
 type ScanStatus = 'idle' | 'scanning' | 'valid' | 'invalid';
@@ -77,7 +80,7 @@ export default function VerificationModal({ isOpen, onClose, venueProfile }: Ver
     await validateDocument(file, type);
   };
 
-  const handleUpload = (e: React.FormEvent) => {
+  const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     
     // Check if any required scan is invalid
@@ -87,15 +90,64 @@ export default function VerificationModal({ isOpen, onClose, venueProfile }: Ver
       return;
     }
 
+    const selectedEntries = Object.entries(files).filter(([, f]) => f !== null) as [string, File][];
+    if (selectedEntries.length === 0) {
+      alert("Please select at least one KYC document to upload.");
+      return;
+    }
+
     setUploading(true);
-    setTimeout(() => {
-      setUploading(false);
+    try {
+      const { storage, databases, DATABASE_ID, VENUES_COLLECTION_ID, STORAGE_BUCKET_ID, ID } = await import('@/lib/appwrite');
+      const uploadedDocs: Record<string, string> = {};
+      for (const [docType, file] of selectedEntries) {
+        const uploaded = await storage.createFile(STORAGE_BUCKET_ID, ID.unique(), file);
+        uploadedDocs[docType] = uploaded.$id;
+      }
+
+      if (venueProfile?.$id) {
+        let billingObj: Record<string, unknown> = {};
+        try {
+          billingObj =
+            typeof venueProfile.billingDetails === 'string'
+              ? JSON.parse(venueProfile.billingDetails || '{}')
+              : (venueProfile.billingDetails || {});
+        } catch {
+          billingObj = {};
+        }
+
+        await databases.updateDocument(DATABASE_ID, VENUES_COLLECTION_ID, venueProfile.$id, {
+          billingDetails: JSON.stringify({
+            ...billingObj,
+            kycDocuments: {
+              ...(typeof billingObj.kycDocuments === 'object' && billingObj.kycDocuments !== null ? billingObj.kycDocuments : {}),
+              ...uploadedDocs,
+              submittedAt: new Date().toISOString(),
+            },
+          }),
+        }).catch(() => {});
+
+        const rawServerUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const cleanBase = rawServerUrl.replace(/\/+$/, '');
+        const serverUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
+        await fetch(`${serverUrl}/venues/notify-documents`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ venueId: venueProfile.$id }),
+        }).catch(() => {});
+      }
+
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
         onClose();
       }, 2000);
-    }, 2000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to upload documents.';
+      alert(msg);
+    } finally {
+      setUploading(false);
+    }
   };
 
   const renderUploadBox = (id: string, label: string, subLabel: string) => {
