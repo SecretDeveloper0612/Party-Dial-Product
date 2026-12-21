@@ -58,14 +58,15 @@ export default function MyTicketsPage() {
   const syncAuthSession = useCallback(async () => {
     try {
       const user = await account.get();
-      const labels = Array.isArray(user?.labels) ? user.labels : [];
-      const isVendor = labels.includes('vendor');
       const isMasterAdmin =
         user?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
 
-      if (user && !isVendor && !isMasterAdmin) {
+      if (user && !isMasterAdmin) {
         setCurrentUser(user);
         return user;
+      }
+      if (user && isMasterAdmin) {
+        await account.deleteSession('current').catch(() => {});
       }
       setCurrentUser(null);
       return null;
@@ -79,9 +80,8 @@ export default function MyTicketsPage() {
 
   const handleGoogleLogin = async () => {
     try {
-      const { OAuthProvider } = await import('appwrite');
-      const currentHref = window.location.href;
-      await account.createOAuth2Session(OAuthProvider.Google, currentHref, currentHref);
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth(`${window.location.pathname}${window.location.search}`);
     } catch (error) {
       console.error('Google login failed:', error);
     }

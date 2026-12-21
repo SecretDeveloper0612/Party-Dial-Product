@@ -141,8 +141,9 @@ export default function DedicatedVenueInquiryCard({
               if (u) await submitDedicated(u);
             }}
             onGoogleLogin={() => {
-              const url = window.location.href;
-              account.createOAuth2Session('google' as any, url, url);
+              import('@/lib/googleOAuth').then(({ startGoogleOAuth }) =>
+                startGoogleOAuth(`${window.location.pathname}${window.location.search}`)
+              );
             }}
           />
         </div>

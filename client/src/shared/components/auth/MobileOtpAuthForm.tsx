@@ -232,14 +232,12 @@ export default function MobileOtpAuthForm({
 
       await account.createEmailPasswordSession(trimmedEmail, passwordInput);
       const loggedUser = await account.get();
-      const labels = Array.isArray(loggedUser?.labels) ? loggedUser.labels : [];
-      const isVendor = labels.includes('vendor');
       const isMasterAdmin =
         loggedUser?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
 
-      if (isVendor || isMasterAdmin) {
+      if (isMasterAdmin) {
         await account.deleteSession('current').catch(() => {});
-        setError('Venue Partners and Admins cannot sign in to the user portal here.');
+        setError('Admin accounts cannot sign in to the user portal here.');
         return;
       }
 

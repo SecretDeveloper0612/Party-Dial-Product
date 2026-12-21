@@ -61,7 +61,12 @@ export default function PopupInquiry() {
     pathname?.startsWith('/parties') ||
     pathname?.startsWith('/host-party') ||
     pathname?.startsWith('/my-tickets') ||
-    pathname?.startsWith('/terms');
+    pathname?.startsWith('/terms') ||
+    pathname?.startsWith('/login') ||
+    pathname?.startsWith('/signup') ||
+    pathname?.startsWith('/forgot-password') ||
+    pathname?.startsWith('/reset-password') ||
+    pathname?.startsWith('/auth');
   const [isOpen, setIsOpen] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [step, setStep] = useState<'auth' | 'form' | 'review' | 'success'>('form');
@@ -112,10 +117,13 @@ export default function PopupInquiry() {
     setIsOpen(true);
   };
 
-  const handleGoogleLogin = () => {
-    const successUrl = window.location.href;
-    const failureUrl = window.location.href;
-    account.createOAuth2Session('google' as any, successUrl, failureUrl);
+  const handleGoogleLogin = async () => {
+    try {
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth(`${window.location.pathname}${window.location.search}`);
+    } catch (error) {
+      console.error('Google login failed:', error);
+    }
   };
 
   const handleSubmitInquiry = async () => {

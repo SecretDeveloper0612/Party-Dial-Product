@@ -55,7 +55,9 @@ function ProfileContent() {
     const fetchUser = async () => {
       try {
         const session = await account.get();
-        if (!session || (Array.isArray(session.labels) && session.labels.includes('vendor'))) {
+        const isMasterAdmin =
+          session?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
+        if (!session || isMasterAdmin) {
           setUser(null);
           router.push('/');
           return;

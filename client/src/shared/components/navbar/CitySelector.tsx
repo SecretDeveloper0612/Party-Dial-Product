@@ -209,64 +209,14 @@ export default function CitySelector({
         setDetectError('');
       }
       try {
-        if (typeof window !== 'undefined' && 'geolocation' in navigator) {
-          const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              timeout: 7000,
-              maximumAge: 300000,
-              enableHighAccuracy: false,
-            });
-          });
-          const { latitude, longitude } = pos.coords;
-          const res = await fetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const detected =
-              data?.city ||
-              data?.locality ||
-              data?.principalSubdivision;
-            if (detected) {
-              saveAndSelectCity(detected, true);
-              if (!silent) {
-                setIsDetecting(false);
-              }
-              return;
-            }
-          }
-        }
-      } catch {
-        // Fallback to IP-based city detection
-      }
-
-      try {
-        const res = await fetch('https://ipwho.is/');
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.success && data?.city) {
-            saveAndSelectCity(data.city);
-            if (!silent) {
-              setIsDetecting(false);
-            }
-            return;
-          }
-        }
-      } catch {
-        // ignore and try next fallback
-      }
-
-      try {
-        const res = await fetch('https://ipapi.co/json/');
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.city) {
-            saveAndSelectCity(data.city);
-            if (!silent) {
-              setIsDetecting(false);
-            }
-            return;
-          }
+        const { detectUserLocation } = await import('@/lib/detectUserLocation');
+        const result = await detectUserLocation((gpsRefined) => {
+          saveAndSelectCity(gpsRefined.city, true);
+        });
+        if (result?.city) {
+          saveAndSelectCity(result.city, result.source === 'gps');
+          if (!silent) setIsDetecting(false);
+          return;
         }
       } catch {
         // ignore network errors

@@ -190,10 +190,14 @@ function HostPartyWizardContent() {
       const isMasterAdmin =
         user?.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'admin@partydial.com');
 
-      if (user && !isVendor && !isMasterAdmin) {
+      if (user && !isMasterAdmin) {
         setCurrentUser(user);
         if (user.name) setHostName((prev) => prev || user.name);
+        if (isVendor) setHostType((prev) => (prev === 'user' && !editPartyId ? 'venue' : prev));
         return user;
+      }
+      if (user && isMasterAdmin) {
+        await account.deleteSession('current').catch(() => {});
       }
       setCurrentUser(null);
       return null;
@@ -216,9 +220,8 @@ function HostPartyWizardContent() {
 
   const handleGoogleLogin = async () => {
     try {
-      const { OAuthProvider } = await import('appwrite');
-      const currentHref = window.location.href;
-      await account.createOAuth2Session(OAuthProvider.Google, currentHref, currentHref);
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth(`${window.location.pathname}${window.location.search}`);
     } catch (error) {
       console.error('Google login failed:', error);
     }
@@ -738,36 +741,77 @@ function HostPartyWizardContent() {
   }
 
   return (
-    <main className="min-h-screen bg-[#F8F9FA] py-8 sm:py-12 px-4 sm:px-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <main className="min-h-screen bg-[#F8F9FA] py-4 sm:py-10 px-3.5 sm:px-6">
+      <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
         {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
           <Link
             href="/parties"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#e11d48]"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#e11d48]"
           >
-            <ArrowLeft size={16} aria-hidden="true" />
-            Back to Parties
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Back to Parties</span>
           </Link>
-          <span className="text-xs font-bold uppercase tracking-widest text-[#e11d48]">
-            Host Your Party Studio
+          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#e11d48]">
+            Host Party Studio
           </span>
         </div>
 
-        {/* Intro */}
-        <div className="bg-white rounded-3xl border border-[#EAEAEA] p-5 sm:p-8 shadow-sm">
-          <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900">
-            {editingParty ? `Edit Party: ${editingParty.title}` : 'Host Any Party. Sell Passes or Collect RSVPs.'}
+        {/* Intro + Stepper */}
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#EAEAEA] p-4 sm:p-7 shadow-xs">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 leading-snug">
+            {editingParty ? `Edit Party: ${editingParty.title}` : 'Host Any Party & Sell Passes'}
           </h1>
-          <p className="mt-1.5 text-xs sm:text-sm text-slate-500">
+          <p className="hidden sm:block mt-1.5 text-sm text-slate-500">
             {editingParty
               ? 'Update your party details, last booking cutoff date, photos, or ticket tiers below.'
               : "Whether you own a club/banquet or you're throwing a house party, rooftop mixer, or birthday bash—launch your ticketed event & RSVP booking page in minutes."}
           </p>
 
-          {/* Progress Stepper */}
-          <nav aria-label="Host party steps" className="mt-6">
-            <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Compact Mobile Stepper */}
+          <nav aria-label="Host party steps" className="mt-3 sm:mt-5">
+            <div className="sm:hidden space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#e11d48]">
+                    Step {step} of {STEPS.length}
+                  </span>
+                  <p className="text-sm font-bold text-slate-900 leading-tight">
+                    {STEPS.find((s) => s.id === step)?.title}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {STEPS.map((s) => {
+                    const isActive = step === s.id;
+                    const isDone = step > s.id;
+                    return (
+                      <span
+                        key={s.id}
+                        aria-current={isActive ? 'step' : undefined}
+                        className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center border transition-colors ${
+                          isActive
+                            ? 'bg-[#e11d48] text-white border-[#e11d48]'
+                            : isDone
+                            ? 'bg-emerald-500 text-white border-emerald-500'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        {isDone ? '✓' : s.id}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-[#e11d48] rounded-full transition-all duration-300"
+                  style={{ width: `${(step / STEPS.length) * 100}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Desktop 4-Step Cards */}
+            <ol className="hidden sm:grid sm:grid-cols-4 gap-2.5">
               {STEPS.map((s) => {
                 const isActive = step === s.id;
                 const isDone = step > s.id;
@@ -795,7 +839,7 @@ function HostPartyWizardContent() {
         </div>
 
         {/* Form Card */}
-        <form onSubmit={handlePublish} className="bg-white rounded-3xl border border-[#EAEAEA] p-6 sm:p-8 shadow-sm space-y-6">
+        <form onSubmit={handlePublish} className="bg-white rounded-2xl sm:rounded-3xl border border-[#EAEAEA] p-4 sm:p-8 shadow-xs space-y-5 sm:space-y-6">
           {stepError && (
             <div
               role="alert"

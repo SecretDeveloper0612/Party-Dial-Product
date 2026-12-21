@@ -195,21 +195,9 @@ function PartiesPageContent() {
     []
   );
 
-  const handleDetectMyLocation = async () => {
-    setIsDetectingLocation(true);
-    setLocationNotice('Detecting your location...');
-
-    const finishWithDetected = (
-      rawCandidates: (string | undefined | null)[],
-      coords?: { lat: number; lng: number } | null
-    ) => {
+  const applyDetectedCity = useCallback(
+    (resolved: string, coords?: { lat: number; lng: number } | null) => {
       if (coords) setUserCoords(coords);
-      let resolved = canonicalizeDetectedCity(rawCandidates);
-      if (!resolved && coords) {
-        resolved = findNearestCityFromCoords(coords.lat, coords.lng);
-      }
-      if (!resolved) return false;
-
       const latestParties = parties.length > 0 ? parties : getStoredParties();
       const hasDirectMatches = latestParties.some((p) => doesPartyMatchLocation(p, resolved));
 
@@ -227,119 +215,35 @@ function PartiesPageContent() {
       } else {
         setLocationNotice(`No nearby parties found in ${resolved}.`);
       }
+    },
+    [parties]
+  );
+
+  const handleDetectMyLocation = async () => {
+    setIsDetectingLocation(true);
+    setLocationNotice('Detecting your location...');
+
+    try {
+      const { detectUserLocation } = await import('@/lib/detectUserLocation');
+      const result = await detectUserLocation((gpsRefined) => {
+        applyDetectedCity(gpsRefined.city, gpsRefined.coords);
+      });
+
+      if (result?.city) {
+        applyDetectedCity(result.city, result.coords);
+        return;
+      }
+
+      setLocationNotice(
+        'Unable to detect location automatically. Allow location permission or choose your city above.'
+      );
+    } catch {
+      setLocationNotice(
+        'Unable to detect location automatically. Allow location permission or choose your city above.'
+      );
+    } finally {
       setIsDetectingLocation(false);
-      return true;
-    };
-
-    // 1. Browser GPS + reverse geocode (BigDataCloud -> Nominatim -> nearest known city coords)
-    try {
-      if (typeof window !== 'undefined' && 'geolocation' in navigator) {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            timeout: 5000,
-            maximumAge: 600000,
-            enableHighAccuracy: false,
-          });
-        });
-        const { latitude, longitude } = pos.coords;
-        const coords = { lat: latitude, lng: longitude };
-
-        try {
-          const res = await fetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const adminNames = Array.isArray(data?.localityInfo?.administrative)
-              ? data.localityInfo.administrative.map((a: { name?: string }) => a?.name)
-              : [];
-            if (
-              finishWithDetected(
-                [data?.city, data?.locality, ...adminNames, data?.principalSubdivision],
-                coords
-              )
-            ) {
-              return;
-            }
-          }
-        } catch {
-          // try OSM Nominatim fallback
-        }
-
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const addr = data?.address || {};
-            if (
-              finishWithDetected(
-                [addr.city, addr.town, addr.suburb, addr.county, addr.state_district, addr.state],
-                coords
-              )
-            ) {
-              return;
-            }
-          }
-        } catch {
-          // fall back to built-in coordinate nearest-city lookup
-        }
-
-        if (finishWithDetected([findNearestCityFromCoords(latitude, longitude)], coords)) {
-          return;
-        }
-      }
-    } catch {
-      // Permission denied or unavailable -> fall through to IP geolocation
     }
-
-    // 2. IP Geolocation fallbacks
-    const parseCoords = (latVal: unknown, lngVal: unknown) => {
-      const lat = Number(latVal);
-      const lng = Number(lngVal);
-      return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-    };
-
-    try {
-      const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
-      if (res.ok) {
-        const data = await res.json();
-        const coords = parseCoords(data?.latitude, data?.longitude);
-        if (finishWithDetected([data?.city, data?.region], coords)) return;
-      }
-    } catch {
-      // try next IP provider
-    }
-
-    try {
-      const res = await fetch('https://ipwho.is/');
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.success) {
-          const coords = parseCoords(data?.latitude, data?.longitude);
-          if (finishWithDetected([data?.city, data?.region], coords)) return;
-        }
-      }
-    } catch {
-      // try next IP provider
-    }
-
-    try {
-      const res = await fetch('https://ipapi.co/json/');
-      if (res.ok) {
-        const data = await res.json();
-        const coords = parseCoords(data?.latitude, data?.longitude);
-        if (finishWithDetected([data?.city, data?.region], coords)) return;
-      }
-    } catch {
-      // ignore network failure
-    }
-
-    setIsDetectingLocation(false);
-    setLocationNotice(
-      'Unable to detect location automatically. Allow location permission or choose your city above.'
-    );
   };
 
   const handleToggleWishlist = (partyId: string) => {

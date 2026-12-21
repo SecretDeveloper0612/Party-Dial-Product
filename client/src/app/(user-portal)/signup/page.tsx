@@ -180,16 +180,8 @@ export default function SignupPage() {
 
   const handleGoogleLogin = async () => {
     try {
-      const { account } = await import('@/lib/appwrite');
-      const { OAuthProvider } = await import('appwrite');
-      
-      const currentUrl = window.location.origin;
-      
-      await account.createOAuth2Session(
-        OAuthProvider.Google,
-        `${currentUrl}/`,
-        `${currentUrl}/signup`
-      );
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth('/');
     } catch (error) {
       console.error('Google signup failed:', error);
     }

@@ -50,6 +50,11 @@ export default function RootLayout({
             gtag('config', 'G-4EY4JJHVDP');
           `}
         </Script>
+        {/* Google Fonts: Poppins (Clean 400 / 500 / 600 weights matching Admin) */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
+
         {/* Meta Pixel Code */}
         <Script id="fb-pixel" strategy="afterInteractive">
           {`
@@ -61,15 +66,10 @@ export default function RootLayout({
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '1309555186518567');
-            fbq('init', '1654927776021316');
+            fbq('init', '1483149079878395');
             fbq('track', 'PageView');
           `}
         </Script>
-        {/* Google Fonts: Poppins (Clean 400 / 500 / 600 weights matching Admin) */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
         {/* End Meta Pixel Code */}
       </head>
       <body className={`${poppins.className} ${poppins.variable} font-poppins antialiased`} suppressHydrationWarning>
@@ -91,14 +91,7 @@ export default function RootLayout({
             width="1"
             style={{ display: "none" }}
             alt=""
-            src="https://www.facebook.com/tr?id=1309555186518567&ev=PageView&noscript=1"
-          />
-          <img
-            height="1"
-            width="1"
-            style={{ display: "none" }}
-            alt=""
-            src="https://www.facebook.com/tr?id=1654927776021316&ev=PageView&noscript=1"
+            src="https://www.facebook.com/tr?id=1483149079878395&ev=PageView&noscript=1"
           />
         </noscript>
         {/* End Meta Pixel Code (noscript) */}

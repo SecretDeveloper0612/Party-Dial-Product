@@ -151,15 +151,13 @@ export default function Header() {
     try {
       const session = await account.get();
       if (!isMountedRef.current) return;
-      const labels = session.labels || [];
-      const isVendor = labels.includes('vendor');
       const isMasterAdmin = session.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "admin@partydial.com");
       
-      if (isVendor || isMasterAdmin) {
+      if (isMasterAdmin) {
         await account.deleteSession('current').catch(() => {});
         if (!isMountedRef.current) return;
         setUser(null);
-        setAuthError('Venue Partners and Admins cannot login to the user portal.');
+        setAuthError('Admins cannot login to the user portal.');
         if (!authModal.isOpen) {
           setAuthModal({ isOpen: true, type: 'signin' });
         }
@@ -212,15 +210,8 @@ export default function Header() {
 
   const handleGoogleLogin = async () => {
     try {
-      const { account } = await import('@/lib/appwrite');
-      const { OAuthProvider } = await import('appwrite');
-      
-      const currentUrl = window.location.origin;
-      await account.createOAuth2Session(
-        OAuthProvider.Google,
-        `${currentUrl}/`, 
-        `${currentUrl}/login` 
-      );
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth(`${window.location.pathname}${window.location.search}`);
     } catch (error) {
       console.error('Google login failed:', error);
       alert('Google login failed. Please try again.');
@@ -360,7 +351,14 @@ export default function Header() {
     pathname?.startsWith('/event-inquiry') ||
     pathname?.startsWith('/host-party') ||
     pathname?.startsWith('/parties/') ||
-    pathname?.startsWith('/terms')
+    pathname?.startsWith('/terms') ||
+    pathname === '/login' ||
+    pathname?.startsWith('/login') ||
+    pathname === '/signup' ||
+    pathname?.startsWith('/signup') ||
+    pathname?.startsWith('/forgot-password') ||
+    pathname?.startsWith('/reset-password') ||
+    pathname?.startsWith('/auth')
   ) {
     return null;
   }

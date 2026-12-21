@@ -268,11 +268,9 @@ export default function VenueDetailClient({
       try {
         const { account } = await import('@/lib/appwrite');
         const user = await account.get();
-        const labels = user.labels || [];
-        const isVendor = labels.includes('vendor');
         const isMasterAdmin = user.email === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "admin@partydial.com");
 
-        if (user && !isVendor && !isMasterAdmin) {
+        if (user && !isMasterAdmin) {
           setIsLoggedIn(true);
           setCurrentUserEmail(user.email || '');
           setFormData(prev => ({

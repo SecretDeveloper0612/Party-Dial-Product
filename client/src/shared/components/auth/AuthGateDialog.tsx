@@ -70,10 +70,8 @@ export default function AuthGateDialog({
 
   const handleGoogleLogin = async () => {
     try {
-      const { account } = await import('@/lib/appwrite');
-      const { OAuthProvider } = await import('appwrite');
-      const currentHref = window.location.href;
-      await account.createOAuth2Session(OAuthProvider.Google, currentHref, currentHref);
+      const { startGoogleOAuth } = await import('@/lib/googleOAuth');
+      await startGoogleOAuth(`${window.location.pathname}${window.location.search}`);
     } catch (error) {
       console.error('Google login failed:', error);
     }

@@ -26,6 +26,17 @@ export default function Footer() {
   if (pathname?.startsWith('/host-party')) return null;
   if (pathname?.startsWith('/parties/')) return null;
   if (pathname?.startsWith('/terms')) return null;
+  if (
+    pathname === '/login' ||
+    pathname?.startsWith('/login') ||
+    pathname === '/signup' ||
+    pathname?.startsWith('/signup') ||
+    pathname?.startsWith('/forgot-password') ||
+    pathname?.startsWith('/reset-password') ||
+    pathname?.startsWith('/auth')
+  ) {
+    return null;
+  }
   if (pathname === '/ai-search' || pathname === '/event-inquiry' || isApp) return null;
 
   return (
