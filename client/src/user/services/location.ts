@@ -9,10 +9,13 @@ export async function resolveLocation(query: string): Promise<LocationInfo | nul
   if (!query) return null;
   try {
     const formattedQuery = query.replace(/-/g, ' ');
-    const response = await fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(formattedQuery)}`);
+    const response = await fetch(`https://api.postalpincode.in/postoffice/${encodeURIComponent(formattedQuery)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) return null;
     const data = await response.json();
 
-    if (data[0].Status === "Success") {
+    if (Array.isArray(data) && data[0]?.Status === "Success" && Array.isArray(data[0]?.PostOffice) && data[0].PostOffice[0]) {
       const topMatch = data[0].PostOffice[0];
       return {
         name: topMatch.Name,

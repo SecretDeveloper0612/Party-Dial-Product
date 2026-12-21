@@ -5,7 +5,10 @@ export const getAllCoupons = async (c) => {
   try {
     const { databases, databaseId } = getAppwriteServices(c.env);
     const COUPONS_COLLECTION_ID = c.env.APPWRITE_COUPONS_COLLECTION_ID || 'coupons';
-    const result = await databases.listDocuments(databaseId, COUPONS_COLLECTION_ID, [Query.orderDesc('$createdAt')]);
+    const result = await databases.listDocuments(databaseId, COUPONS_COLLECTION_ID, [
+      Query.orderDesc('$createdAt'),
+      Query.limit(500),
+    ]);
     return c.json({ status: 'success', data: result.documents }, 200);
   } catch (error) {
     return c.json({ status: 'error', message: error.message }, 500);
@@ -14,15 +17,28 @@ export const getAllCoupons = async (c) => {
 
 export const createCoupon = async (c) => {
   try {
-    const { code, discountValue, discountType, expiryDate, status = 'active' } = await c.req.json();
+    const { code, discountValue, discountType, expiryDate, status = 'active' } = await c.req.json().catch(() => ({}));
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!cleanCode || discountValue === undefined || !expiryDate) {
+      return c.json({ status: 'error', message: 'Code, discountValue, and expiryDate are required' }, 400);
+    }
     const { databases, databaseId } = getAppwriteServices(c.env);
     const COUPONS_COLLECTION_ID = c.env.APPWRITE_COUPONS_COLLECTION_ID || 'coupons';
 
-    const existing = await databases.listDocuments(databaseId, COUPONS_COLLECTION_ID, [Query.equal('code', code.toUpperCase())]);
+    const existing = await databases.listDocuments(databaseId, COUPONS_COLLECTION_ID, [Query.equal('code', cleanCode)]);
     if (existing.total > 0) return c.json({ status: 'error', message: 'Coupon code already exists' }, 400);
 
+    const parsedDate = new Date(expiryDate);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return c.json({ status: 'error', message: 'Invalid expiry date' }, 400);
+    }
+
     const coupon = await databases.createDocument(databaseId, COUPONS_COLLECTION_ID, ID.unique(), {
-        code: code.toUpperCase(), discountValue: parseFloat(discountValue), discountType, expiryDate, status
+        code: cleanCode,
+        discountValue: parseFloat(discountValue),
+        discountType: discountType || 'percentage',
+        expiryDate: parsedDate.toISOString(),
+        status,
     });
     return c.json({ status: 'success', data: coupon }, 201);
   } catch (error) {
@@ -59,12 +75,14 @@ export const deleteCoupon = async (c) => {
 
 export const validateCoupon = async (c) => {
   try {
-    const { code } = await c.req.json();
+    const { code } = await c.req.json().catch(() => ({}));
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!cleanCode) return c.json({ status: 'error', message: 'Coupon code is required' }, 400);
     const { databases, databaseId } = getAppwriteServices(c.env);
     const COUPONS_COLLECTION_ID = c.env.APPWRITE_COUPONS_COLLECTION_ID || 'coupons';
     
     const result = await databases.listDocuments(databaseId, COUPONS_COLLECTION_ID, [
-      Query.equal('code', code.toUpperCase()), Query.equal('status', 'active')
+      Query.equal('code', cleanCode), Query.equal('status', 'active')
     ]);
 
     if (result.total === 0) return c.json({ status: 'error', message: 'Invalid or inactive coupon code' }, 404);

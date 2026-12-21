@@ -411,7 +411,7 @@ const QuotationManager = ({
             reader.readAsDataURL(blob);
          });
 
-         const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+         const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
          const apiUrl = serverUrl.endsWith('/api') ? serverUrl : `${serverUrl}/api`;
 
          const res = await fetch(`${apiUrl}/quotations/send-client-email`, {

@@ -115,7 +115,7 @@ export default function SendQuotationModal({
     const fetchVenues = async () => {
       if (cachedVenues) return;
       try {
-        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://party-dial-product-server.onrender.com/api";
+        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
         const base = rawBase.replace(/\/+$/, "");
         const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
         const res = await fetch(`${serverUrl}/venues`);
@@ -284,7 +284,7 @@ export default function SendQuotationModal({
     if (!emailTo) return alert("Please enter a valid email address.");
     setEmailLoading(true);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://party-dial-product-server.onrender.com/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
       const base = rawBase.replace(/\/+$/, "");
       const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 

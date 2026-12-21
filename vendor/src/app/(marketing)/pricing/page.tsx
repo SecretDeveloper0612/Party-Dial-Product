@@ -223,7 +223,7 @@ const InquiryPopup = React.memo(({
 
     try {
       const selectedPlan = PLAN_OPTIONS.find(p => p.id === formData.selectedPlanId) || plan;
-      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
 
       const response = await fetch(`${serverUrl}/leads/partner-enquiry`, {

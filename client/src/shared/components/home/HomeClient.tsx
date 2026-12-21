@@ -188,10 +188,11 @@ export default function Home({ initialVenues = [] }: { initialVenues?: any[] } =
           ? `https://api.postalpincode.in/pincode/${locationInput}`
           : `https://api.postalpincode.in/postoffice/${locationInput}`;
 
-        const response = await fetch(url);
+        const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
 
-        if (data[0].Status === 'Success') {
+        if (Array.isArray(data) && data[0]?.Status === 'Success' && Array.isArray(data[0]?.PostOffice)) {
           const offices = data[0].PostOffice;
           const formattedSuggestions = offices
             .filter((office: any) => office.State === 'Uttarakhand')
@@ -306,7 +307,7 @@ export default function Home({ initialVenues = [] }: { initialVenues?: any[] } =
   useEffect(() => {
     const fetchTopVenues = async () => {
       try {
-        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
         const response = await fetch(`${baseUrl}/venues?verified=true`, {
           signal: AbortSignal.timeout(5000),

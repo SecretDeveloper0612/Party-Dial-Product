@@ -92,11 +92,11 @@ const PaymentReminderPopup: React.FC<PaymentReminderPopupProps> = ({ isOpen, onC
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8">
                       <div>
                         <p className="text-white/60 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] mb-1">Subscription Plan</p>
-                        <h3 className="text-xl sm:text-2xl font-black  uppercase tracking-tight">Introductory Pack</h3>
+                        <h3 className="text-xl sm:text-2xl font-black uppercase tracking-tight">Partner Growth Plans</h3>
                       </div>
                       <div>
-                        <p className="text-white/60 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] mb-1">Total Due</p>
-                        <p className="text-2xl sm:text-3xl font-black  text-pd-pink">₹11.00</p>
+                        <p className="text-white/60 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] mb-1">Starts From</p>
+                        <p className="text-2xl sm:text-3xl font-black text-pd-pink">₹4,999/mo</p>
                       </div>
                     </div>
 
@@ -105,13 +105,13 @@ const PaymentReminderPopup: React.FC<PaymentReminderPopupProps> = ({ isOpen, onC
                         <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
                           <Zap size={16} className="text-pd-pink" />
                         </div>
-                        <span className="text-[10px] sm:text-xs font-bold  text-white/80">Valid Until 30 April</span>
+                        <span className="text-[10px] sm:text-xs font-bold text-white/80">Instant Lead Alerts</span>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
                           <ShieldCheck size={16} className="text-emerald-400" />
                         </div>
-                        <span className="text-[10px] sm:text-xs font-bold  text-white/80">Full Platform Access</span>
+                        <span className="text-[10px] sm:text-xs font-bold text-white/80">Full Platform Access</span>
                       </div>
                     </div>
                   </div>
@@ -119,7 +119,7 @@ const PaymentReminderPopup: React.FC<PaymentReminderPopupProps> = ({ isOpen, onC
 
                 <div className="flex items-center gap-3 px-4 py-2 bg-blue-50 text-blue-700 rounded-2xl border border-blue-100">
                   <Clock size={16} className="shrink-0 animate-pulse" />
-                  <span className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest  leading-tight">Purchase Deadline: 20 April. Plan valid until 30 April.</span>
+                  <span className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest leading-tight">Activate a membership plan to unlock verified customer inquiries.</span>
                 </div>
               </div>
 
@@ -128,7 +128,7 @@ const PaymentReminderPopup: React.FC<PaymentReminderPopupProps> = ({ isOpen, onC
                   id="payment-reminder-pay-now"
                   onClick={() => {
                     onClose();
-                    router.push('/onboarding');
+                    router.push('/pricing');
                   }}
                   className="w-full h-16 bg-slate-900 text-white rounded-[22px] text-xs font-black uppercase tracking-[0.3em]  hover:bg-pd-pink transition-all shadow-xl flex items-center justify-center gap-3 active:scale-95 group"
                 >

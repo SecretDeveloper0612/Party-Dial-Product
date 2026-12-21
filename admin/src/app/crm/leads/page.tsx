@@ -218,7 +218,7 @@ const PRIORITY_STYLES: Record<LeadPriority, string> = {
 };
 
 const getApiBase = () => {
-  const raw = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5000";
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com";
   const trimmed = raw.replace(/\/+$/, "");
   return trimmed.endsWith("/api") ? trimmed : `${trimmed}/api`;
 };

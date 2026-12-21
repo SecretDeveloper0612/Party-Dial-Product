@@ -15,7 +15,7 @@ const RealtimeContext = createContext<RealtimeContextType>({
 export const RealtimeProvider = ({ 
   children, 
   token,
-  url = process.env.NEXT_PUBLIC_REALTIME_URL || "ws://localhost:5005/api/realtime"
+  url = process.env.NEXT_PUBLIC_REALTIME_URL || "wss://api.partydial.com/api/realtime"
 }: { 
   children: ReactNode, 
   token: string | null,

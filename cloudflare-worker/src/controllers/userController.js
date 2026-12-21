@@ -1,5 +1,6 @@
 import { ID, Query } from 'node-appwrite';
 import { getAppwriteServices } from '../utils/appwrite';
+import { sendProfileReminder } from '../utils/emailService';
 
 const ALL_MODULES = ['Dashboard', 'Venues', 'Approvals', 'Leads', 'Billing', 'Users', 'Settings'];
 
@@ -208,5 +209,24 @@ export const deleteUser = async (c) => {
 };
 
 export const sendProfileReminders = async (c) => {
-  return c.json({ status: 'success', message: 'Profile reminders endpoint hit (Stubbed on Edge)' }, 200);
+  try {
+    const { databases, databaseId, collections } = getAppwriteServices(c.env);
+    const result = await databases.listDocuments(databaseId, collections.venues, [
+      Query.equal('onboardingComplete', false),
+      Query.limit(100),
+    ]);
+    let sentCount = 0;
+    for (const v of result.documents || []) {
+      const email = v.contactEmail || v.ownerEmail;
+      if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        try {
+          await sendProfileReminder(c.env, email, v.ownerName || v.venueName);
+          sentCount += 1;
+        } catch {}
+      }
+    }
+    return c.json({ status: 'success', message: `Profile reminders sent to ${sentCount} venue(s).`, sentCount }, 200);
+  } catch (error) {
+    return c.json({ status: 'error', message: error.message }, 500);
+  }
 };

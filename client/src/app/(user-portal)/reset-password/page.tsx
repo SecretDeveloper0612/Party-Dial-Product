@@ -13,15 +13,17 @@ function ResetPasswordContent() {
   
   const userId = searchParams.get('userId');
   const secret = searchParams.get('secret');
+  const token = searchParams.get('token');
+  const resetCredential = secret || token;
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState(!userId || !secret ? 'Invalid or expired password reset link.' : '');
+  const [error, setError] = useState(!userId || !resetCredential ? 'Invalid or expired password reset link.' : '');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId || !secret) return;
+    if (!userId || !resetCredential) return;
     
     if (password.length < 8) {
       setError('Password must be at least 8 characters long.');
@@ -37,9 +39,23 @@ function ResetPasswordContent() {
     setError('');
 
     try {
-      await account.updateRecovery(userId, secret, password);
-      // Success! Redirect to home with a flag to open the login modal
-      router.push('/?login=true');
+      if (token && !secret) {
+        const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
+        const clean = raw.replace(/\/+$/, '');
+        const baseUrl = clean.endsWith('/api') ? clean : `${clean}/api`;
+        const res = await fetch(`${baseUrl}/auth/reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, token, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status === 'error') {
+          throw new Error(data.message || 'Failed to reset password.');
+        }
+      } else if (secret) {
+        await account.updateRecovery(userId, secret, password);
+      }
+      router.push('/login?reset=success');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to reset password. Please try again.');
       setIsLoading(false);
@@ -59,7 +75,7 @@ function ResetPasswordContent() {
           </p>
         </div>
 
-        {(!userId || !secret) ? (
+        {(!userId || !resetCredential) ? (
           <div className="text-center">
             <p className="text-red-500 text-sm font-semibold mb-6">{error}</p>
             <Link href="/" className="text-blue-500 font-semibold hover:underline">

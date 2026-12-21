@@ -48,6 +48,7 @@ import {
 import LayoutImageViewer from '@/shared/components/parties/LayoutImageViewer';
 import QrCodeSvg from '@/shared/components/parties/QrCodeSvg';
 import AuthGateDialog from '@/shared/components/auth/AuthGateDialog';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
 import { account } from '@/lib/appwrite';
 
 declare global {
@@ -58,8 +59,35 @@ declare global {
 
 function getApiBaseUrl() {
   const base =
-    process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+    (process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api').replace(/\/+$/, '');
   return base.endsWith('/api') ? base : `${base}/api`;
+}
+
+function ensureRazorpayLoaded(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      const checkInterval = setInterval(() => {
+        if (window.Razorpay) {
+          clearInterval(checkInterval);
+          resolve(true);
+        }
+      }, 100);
+      setTimeout(() => {
+        clearInterval(checkInterval);
+        resolve(Boolean(window.Razorpay));
+      }, 6000);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 }
 
 function downloadPdfFromBase64(base64: string, filename: string) {
@@ -517,6 +545,7 @@ export default function PartyDetailPage() {
           partyId: party.id,
           partyTitle: party.title,
           guestEmail: guestEmail.trim(),
+          items: selectionSummary.items,
         }),
       });
 
@@ -525,7 +554,8 @@ export default function PartyDetailPage() {
         throw new Error(orderData.message || 'Unable to initialize Razorpay payment.');
       }
 
-      if (!window.Razorpay) {
+      const rzpReady = await ensureRazorpayLoaded();
+      if (!rzpReady || !window.Razorpay) {
         throw new Error('Razorpay checkout failed to load. Please refresh and try again.');
       }
 
@@ -635,7 +665,7 @@ export default function PartyDetailPage() {
 
   return (
     <main className="min-h-screen bg-[#F8F9FA] pb-28 lg:pb-16">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
       {/* Top Breadcrumb Bar */}
       <div className="bg-white border-b border-[#EAEAEA]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -696,11 +726,15 @@ export default function PartyDetailPage() {
           <div className="bg-white rounded-3xl border border-[#EAEAEA] overflow-hidden shadow-sm">
             <div className="relative aspect-[16/9] w-full bg-slate-900">
               <Image
-                src={galleryImages[activePhotoIndex] || party.coverImage}
+                src={galleryImages[activePhotoIndex] || party.coverImage || STOCK_PHOTOS.royalBallroom}
                 alt={party.title}
                 fill
                 priority
-                unoptimized={(galleryImages[activePhotoIndex] || party.coverImage).startsWith('data:') || (galleryImages[activePhotoIndex] || party.coverImage).startsWith('http')}
+                unoptimized={
+                  !(galleryImages[activePhotoIndex] || party.coverImage) ||
+                  (galleryImages[activePhotoIndex] || party.coverImage).startsWith('data:') ||
+                  (galleryImages[activePhotoIndex] || party.coverImage).startsWith('http')
+                }
                 className="object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />

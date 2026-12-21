@@ -41,7 +41,7 @@ interface MobileOtpAuthFormProps {
 function getApiBaseUrl() {
   const base =
     process.env.NEXT_PUBLIC_SERVER_URL ||
-    'https://party-dial-product-server.onrender.com/api';
+    'https://api.partydial.com/api';
   return base.endsWith('/api') ? base : `${base}/api`;
 }
 

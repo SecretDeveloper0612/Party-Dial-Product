@@ -514,7 +514,7 @@ function HostPartyWizardContent() {
     setHasSearchedVenues(true);
     try {
       const base =
-        process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = base.endsWith('/api') ? base : `${base}/api`;
       const res = await fetch(`${serverUrl}/venues?verified=true`);
       const json = await res.json();

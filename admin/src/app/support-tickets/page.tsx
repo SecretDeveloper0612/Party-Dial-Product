@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { LifeBuoy, CheckCircle, Clock } from 'lucide-react';
 
 const getApiBase = () => {
-  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
   const clean = raw.replace(/\/+$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 };

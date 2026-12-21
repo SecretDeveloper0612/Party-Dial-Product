@@ -499,7 +499,7 @@ function EventInquiryContent() {
     const timer = setTimeout(async () => {
       try {
         setIsCheckingCapacity(true);
-        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com';
+        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com';
         const cleanBase = rawBase.replace(/\/+$/, '');
         const baseUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
         const url = `${baseUrl}/leads/check-capacity?location=${encodeURIComponent(loc)}&guests=${rawGuests}`;
@@ -634,7 +634,7 @@ function EventInquiryContent() {
       setIsVerifyingOtp(true);
       setOtpError(null);
 
-      await account.updatePhoneSession(otpUserId, secret);
+      await account.createSession(otpUserId, secret);
       setIsPhoneVerified(true);
       setErrors((prev) => ({ ...prev, phone: undefined }));
     } catch (err: any) {
@@ -724,7 +724,7 @@ function EventInquiryContent() {
     setIsSubmitting(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com';
       const cleanBase = base.replace(/\/+$/, '');
       const baseUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
 

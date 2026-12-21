@@ -1,6 +1,7 @@
 import { ID, Query } from 'node-appwrite';
 import { getAppwriteServices } from '../utils/appwrite';
 import { readDoStore, writeDoStore } from '../utils/doStore';
+import { sendPartyTicketEmail } from '../utils/emailService';
 
 const PARTY_STORE_KEY = 'party_store_v1';
 
@@ -246,29 +247,37 @@ export const createPartyOrder = async (c) => {
     let verifiedInr = Number(amountInr || 0);
     if (partyId) {
       const party = store.parties.find((p) => p.id === partyId);
-      if (party) {
-        if (party.bookingStatus !== 'live') {
-          return c.json({ status: 'error', message: 'Ticket bookings are currently closed for this party.' }, 400);
+      if (!party) {
+        return c.json({ status: 'error', message: 'Party not found or no longer active.' }, 404);
+      }
+      if (party.bookingStatus !== 'live') {
+        return c.json({ status: 'error', message: 'Ticket bookings are currently closed for this party.' }, 400);
+      }
+      if (party.lastBookingDate) {
+        const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(String(party.lastBookingDate).trim())
+          ? new Date(`${party.lastBookingDate}T23:59:59+05:30`)
+          : new Date(party.lastBookingDate);
+        if (!Number.isNaN(cutoff.getTime()) && cutoff.getTime() < Date.now()) {
+          return c.json({ status: 'error', message: 'Booking deadline has passed for this party.' }, 400);
         }
-        if (party.lastBookingDate) {
-          const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(String(party.lastBookingDate).trim())
-            ? new Date(`${party.lastBookingDate}T23:59:59+05:30`)
-            : new Date(party.lastBookingDate);
-          if (!Number.isNaN(cutoff.getTime()) && cutoff.getTime() < Date.now()) {
-            return c.json({ status: 'error', message: 'Booking deadline has passed for this party.' }, 400);
+      }
+      if (Array.isArray(items) && items.length > 0 && Array.isArray(party.tiers)) {
+        let computed = 0;
+        for (const item of items) {
+          const qty = Math.max(0, parseInt(String(item.qty || 0), 10) || 0);
+          if (!qty) continue;
+          const tier = party.tiers.find((t) => t.id === item.tierId || t.name === item.tierName);
+          if (!tier) return c.json({ status: 'error', message: 'Invalid ticket tier selected.' }, 400);
+          const remaining = Math.max(0, Number(tier.totalQty || 0) - Number(tier.soldQty || 0));
+          if (qty > remaining) {
+            return c.json({ status: 'error', message: `Only ${remaining} pass(es) left for "${tier.name}".` }, 400);
           }
-        }
-        if (Array.isArray(items) && items.length > 0 && Array.isArray(party.tiers)) {
-          let computed = 0;
-          for (const item of items) {
-            const qty = Math.max(0, parseInt(String(item.qty || 0), 10) || 0);
-            if (!qty) continue;
-            const tier = party.tiers.find((t) => t.id === item.tierId || t.name === item.tierName);
-            if (!tier) return c.json({ status: 'error', message: 'Invalid ticket tier selected.' }, 400);
-            computed += Number(tier.price || 0) * qty;
+          if (tier.maxPerBooking && qty > Number(tier.maxPerBooking)) {
+            return c.json({ status: 'error', message: `Max ${tier.maxPerBooking} passes allowed per booking for "${tier.name}".` }, 400);
           }
-          verifiedInr = computed;
+          computed += Number(tier.price || 0) * qty;
         }
+        verifiedInr = computed;
       }
     }
 
@@ -335,13 +344,37 @@ export const verifyAndIssuePartyTickets = async (c) => {
       return c.json({ status: 'error', message: 'Invalid booking payload.' }, 400);
     }
 
-    const totalPaid = Number(booking.totalPaid || 0);
+    const store = await getPartyStore(c.env);
+    const partyIdx = store.parties.findIndex((p) => p.id === booking.partyId);
+    const targetParty = partyIdx >= 0 ? store.parties[partyIdx] : null;
+
+    let authoritativeTotal = Number(booking.totalPaid || 0);
+    if (targetParty && Array.isArray(booking.items) && booking.items.length > 0 && Array.isArray(targetParty.tiers)) {
+      if (targetParty.bookingStatus !== 'live') {
+        return c.json({ status: 'error', message: 'Ticket bookings are currently closed for this party.' }, 400);
+      }
+      let computed = 0;
+      for (const item of booking.items) {
+        const qty = Math.max(0, parseInt(String(item.qty || 0), 10) || 0);
+        if (!qty) continue;
+        const tier = targetParty.tiers.find((t) => t.id === item.tierId || t.name === item.tierName);
+        if (!tier) return c.json({ status: 'error', message: 'Invalid ticket tier selected.' }, 400);
+        const remaining = Math.max(0, Number(tier.totalQty || 0) - Number(tier.soldQty || 0));
+        if (qty > remaining) {
+          return c.json({ status: 'error', message: `Only ${remaining} pass(es) left for "${tier.name}".` }, 400);
+        }
+        computed += Number(tier.price || 0) * qty;
+      }
+      authoritativeTotal = computed;
+    }
+
     let transactionId = 'FREE_RSVP';
 
-    if (totalPaid > 0) {
+    if (authoritativeTotal > 0) {
       if (isFreeRsvp || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
         return c.json({ status: 'error', message: 'Missing Razorpay payment verification parameters.' }, 400);
       }
+      const cleanKeyId = String(c.env.RAZORPAY_KEY_ID || '').trim();
       const cleanKeySecret = String(c.env.RAZORPAY_KEY_SECRET || '').trim();
       if (!cleanKeySecret) {
         return c.json({ status: 'error', message: 'Razorpay key secret missing.' }, 500);
@@ -352,6 +385,25 @@ export const verifyAndIssuePartyTickets = async (c) => {
       );
       if (razorpay_signature !== expectedSign) {
         return c.json({ status: 'error', message: 'Payment signature verification failed.' }, 400);
+      }
+
+      const duplicate = store.bookings.find((b) => b.transactionId === razorpay_payment_id);
+      if (duplicate) {
+        return c.json({ status: 'error', message: 'Payment has already been used for a booking.' }, 409);
+      }
+
+      if (cleanKeyId) {
+        const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+          headers: { Authorization: 'Basic ' + btoa(`${cleanKeyId}:${cleanKeySecret}`) },
+        });
+        if (!payRes.ok) {
+          return c.json({ status: 'error', message: 'Unable to verify payment status with Razorpay.' }, 400);
+        }
+        const payJson = await payRes.json().catch(() => ({}));
+        const payStatus = String(payJson?.status || '').toLowerCase();
+        if (!['captured', 'authorized'].includes(payStatus)) {
+          return c.json({ status: 'error', message: `Payment not completed (status: ${payStatus}).` }, 400);
+        }
       }
       transactionId = razorpay_payment_id;
     }
@@ -382,6 +434,7 @@ export const verifyAndIssuePartyTickets = async (c) => {
 
     const enrichedBooking = {
       ...booking,
+      totalPaid: authoritativeTotal,
       transactionId,
       receiptNumber,
       tickets: signedTickets,
@@ -389,15 +442,30 @@ export const verifyAndIssuePartyTickets = async (c) => {
       bookedAt: booking.bookedAt || new Date().toISOString(),
     };
 
-    const store = await getPartyStore(c.env);
     const bIdx = store.bookings.findIndex(
       (b) => b.id === enrichedBooking.id || (enrichedBooking.bookingCode && b.bookingCode === enrichedBooking.bookingCode)
     );
     if (bIdx >= 0) store.bookings[bIdx] = { ...store.bookings[bIdx], ...enrichedBooking };
     else store.bookings.unshift(enrichedBooking);
+
+    // Increment tier soldQty & interestedCount on stored party
+    if (partyIdx >= 0 && Array.isArray(booking.items) && Array.isArray(store.parties[partyIdx].tiers)) {
+      let addedCount = 0;
+      store.parties[partyIdx].tiers = store.parties[partyIdx].tiers.map((tier) => {
+        const matchedItem = booking.items.find((it) => it.tierId === tier.id || it.tierName === tier.name);
+        const qty = Math.max(0, parseInt(String(matchedItem?.qty || 0), 10) || 0);
+        addedCount += qty;
+        return {
+          ...tier,
+          soldQty: Math.min(Number(tier.totalQty || 0), Number(tier.soldQty || 0) + qty),
+        };
+      });
+      store.parties[partyIdx].interestedCount = Number(store.parties[partyIdx].interestedCount || 0) + addedCount;
+    }
+
     await savePartyStore(c.env, store);
 
-    if (totalPaid > 0) {
+    if (authoritativeTotal > 0) {
       try {
         const { databases, databaseId } = getAppwriteServices(c.env);
         const paymentsColl = c.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
@@ -409,7 +477,7 @@ export const verifyAndIssuePartyTickets = async (c) => {
           ownerEmail: booking.guestEmail || '',
           planId: 'party_ticket',
           planName: `Party Passes (${signedTickets.length})`,
-          amount: Math.round(totalPaid),
+          amount: Math.round(authoritativeTotal),
           currency: 'INR',
           method: 'razorpay',
           status: 'captured',
@@ -429,12 +497,20 @@ export const verifyAndIssuePartyTickets = async (c) => {
       }
     }
 
+    let emailSent = false;
+    if (booking.guestEmail) {
+      try {
+        await sendPartyTicketEmail(c.env, booking.guestEmail, enrichedBooking);
+        emailSent = true;
+      } catch {}
+    }
+
     return c.json({
       status: 'success',
       verified: true,
       transactionId,
       receiptNumber,
-      emailSent: false,
+      emailSent,
       tickets: signedTickets,
     }, 200);
   } catch (err) {

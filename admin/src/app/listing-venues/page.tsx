@@ -36,8 +36,8 @@ export default function ListingVenuesPage() {
   const handleCreateVenue = async () => {
     setIsSubmitting(true);
     try {
-      const baseServerUrl = process.env.NODE_ENV === 'development' ? 'http://localhost:5005' : (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005');
-      const serverUrl = baseServerUrl.endsWith('/api') ? baseServerUrl : `${baseServerUrl}/api`;
+      const rawServerUrl = (process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api').replace(/\/+$/, '');
+      const serverUrl = rawServerUrl.endsWith('/api') ? rawServerUrl : `${rawServerUrl}/api`;
       
       const url = editingVenueId ? `${serverUrl}/venues/${editingVenueId}` : `${serverUrl}/venues`;
       const method = editingVenueId ? 'PUT' : 'POST';
@@ -73,9 +73,18 @@ export default function ListingVenuesPage() {
           videos: newVenue.videos.map((v) => v.trim()).filter(Boolean),
           listingStatus: 'Published',
           claimStatus: newVenue.claimStatus,
-          vendorId: newVenue.email.trim() && newVenue.password.trim()
-            ? (newVenue.claimStatus === 'Claimed' ? 'admin_claimed' : 'admin_import')
-            : 'admin_import',
+          ...(editingVenueId
+            ? (newVenue.email.trim() && newVenue.password.trim()
+                ? { vendorId: newVenue.claimStatus === 'Claimed' ? 'admin_claimed' : 'admin_import' }
+                : {})
+            : {
+                vendorId:
+                  newVenue.email.trim() && newVenue.password.trim()
+                    ? newVenue.claimStatus === 'Claimed'
+                      ? 'admin_claimed'
+                      : 'admin_import'
+                    : 'admin_import',
+              }),
           password: newVenue.password.trim() || undefined,
           source: 'Admin Import'
       };
@@ -137,8 +146,8 @@ export default function ListingVenuesPage() {
     const fetchVenues = async () => {
       try {
         // Wire to the backend URL for venues
-        const baseServerUrl = process.env.NODE_ENV === 'development' ? 'http://localhost:5005' : (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005');
-      const serverUrl = baseServerUrl.endsWith('/api') ? baseServerUrl : `${baseServerUrl}/api`;
+        const rawServerUrl = (process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api').replace(/\/+$/, '');
+      const serverUrl = rawServerUrl.endsWith('/api') ? rawServerUrl : `${rawServerUrl}/api`;
         const res = await fetch(`${serverUrl}/venues?limit=50`);
         const data = await res.json();
         
@@ -614,20 +623,25 @@ export default function ListingVenuesPage() {
                           <p className="text-sm font-semibold text-slate-800 mb-3">Photo Previews</p>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                             {/* Existing Photos */}
-                            {newVenue.existingPhotos.map((photoId, idx) => {
-                              const baseServerUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005';
+                            {newVenue.existingPhotos.map((photoEntry: any, idx) => {
+                              const photoId = typeof photoEntry === 'string' ? photoEntry : (photoEntry?.id || photoEntry?.fileId || '');
+                              const baseServerUrl = (process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api').replace(/\/+$/, '');
                               const serverUrl = baseServerUrl.endsWith('/api') ? baseServerUrl : `${baseServerUrl}/api`;
+                              const imgSrc = photoId.startsWith('http') ? photoId : `${serverUrl}/venues/proxy/image/${STORAGE_BUCKET_ID}/${photoId}`;
                               return (
                               <div key={`existing-${idx}`} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 group bg-slate-100">
                                 <img 
-                                  src={`${serverUrl}/venues/proxy/image/${STORAGE_BUCKET_ID}/${photoId}`} 
+                                  src={imgSrc} 
                                   alt={`Venue photo ${idx + 1}`}
                                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                                 />
                                 <button 
                                   onClick={(e) => {
                                     e.preventDefault();
-                                    setNewVenue({...newVenue, existingPhotos: newVenue.existingPhotos.filter(id => id !== photoId)});
+                                    setNewVenue({...newVenue, existingPhotos: newVenue.existingPhotos.filter((entry: any) => {
+                                      const idVal = typeof entry === 'string' ? entry : (entry?.id || entry?.fileId || '');
+                                      return idVal !== photoId;
+                                    })});
                                   }}
                                   className="absolute top-2 right-2 w-7 h-7 bg-white/90 backdrop-blur text-rose-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-50"
                                 >

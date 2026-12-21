@@ -125,7 +125,7 @@ const DashboardOverview = ({
 
     const totalLeads = filteredLeads.length;
     const bookedLeads = filteredLeads.filter(l => l.status === 'Booked').length;
-    const lostLeads = filteredLeads.filter(l => l.status === 'Lost').length;
+    const lostLeads = filteredLeads.filter(l => l.status === 'Lost' || l.status === 'Lost Leads').length;
     
     const statsArray = [
       { 

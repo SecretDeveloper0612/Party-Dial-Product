@@ -83,9 +83,28 @@ export class RealtimeDO {
         }
       }
 
-      // Internal persistent Sales CRM store endpoints
+      // Internal persistent Sales CRM store endpoints (chunked for >75KB safety)
       if (url.pathname === "/crm/leads" && request.method === "GET") {
-        const leads = (await this.state.storage.get("crm_leads")) || [];
+        const meta = await this.state.storage.get("crm_leads");
+        if (meta && typeof meta === "object" && meta.__chunked === true && Number.isInteger(meta.chunks)) {
+          const parts = [];
+          for (let i = 0; i < meta.chunks; i += 1) {
+            const part = await this.state.storage.get(`crm_leads:chunk:${i}`);
+            if (typeof part !== "string") {
+              return new Response(JSON.stringify({ leads: [] }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            parts.push(part);
+          }
+          const parsed = JSON.parse(parts.join(""));
+          return new Response(JSON.stringify({ leads: Array.isArray(parsed) ? parsed : [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const leads = Array.isArray(meta) ? meta : [];
         return new Response(JSON.stringify({ leads }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -95,7 +114,31 @@ export class RealtimeDO {
         try {
           const body = await request.json();
           const leads = Array.isArray(body?.leads) ? body.leads : [];
-          await this.state.storage.put("crm_leads", leads);
+          const prevMeta = await this.state.storage.get("crm_leads");
+          const prevChunkCount =
+            prevMeta && typeof prevMeta === "object" && prevMeta.__chunked === true && Number.isInteger(prevMeta.chunks)
+              ? prevMeta.chunks
+              : 0;
+          const serialized = JSON.stringify(leads);
+          const CHUNK_SIZE = 75000;
+          if (serialized.length > CHUNK_SIZE) {
+            const totalChunks = Math.ceil(serialized.length / CHUNK_SIZE);
+            for (let i = 0; i < totalChunks; i += 1) {
+              await this.state.storage.put(
+                `crm_leads:chunk:${i}`,
+                serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+              );
+            }
+            await this.state.storage.put("crm_leads", { __chunked: true, chunks: totalChunks });
+            for (let i = totalChunks; i < prevChunkCount; i += 1) {
+              await this.state.storage.delete(`crm_leads:chunk:${i}`);
+            }
+          } else {
+            await this.state.storage.put("crm_leads", leads);
+            for (let i = 0; i < prevChunkCount; i += 1) {
+              await this.state.storage.delete(`crm_leads:chunk:${i}`);
+            }
+          }
           return new Response(JSON.stringify({ success: true, count: leads.length }), {
             status: 200,
             headers: { "Content-Type": "application/json" },

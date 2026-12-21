@@ -6,7 +6,7 @@ import { FileText, Phone, Mail, LifeBuoy, Ticket, CheckCircle2 } from 'lucide-re
 import { account } from '@/lib/appwrite';
 
 const getApiBase = () => {
-  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
   const clean = raw.replace(/\/+$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 };

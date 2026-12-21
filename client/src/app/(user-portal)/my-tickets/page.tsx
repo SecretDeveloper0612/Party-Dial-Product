@@ -31,6 +31,7 @@ import {
   getStoredBookings,
   getStoredParties,
   fetchSyncedParties,
+  fetchSyncedBookings,
   cancelPartyBooking,
   toggleTicketCheckIn,
   deleteHostedParty,
@@ -38,6 +39,7 @@ import {
   formatLastBookingLabel,
   isBookingClosed,
 } from '@/data/parties';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
 import QrCodeSvg from '@/shared/components/parties/QrCodeSvg';
 import MobileOtpAuthForm from '@/shared/components/auth/MobileOtpAuthForm';
 import { account } from '@/lib/appwrite';
@@ -97,6 +99,7 @@ export default function MyTicketsPage() {
     const timer = window.setTimeout(() => {
       refresh();
       void fetchSyncedParties().then(() => refresh());
+      void fetchSyncedBookings().then(() => refresh());
     }, 0);
     syncAuthSession();
     const handleAuthChange = () => {
@@ -287,10 +290,14 @@ export default function MyTicketsPage() {
                         <div className="flex items-start gap-4">
                           <div className="relative w-20 h-20 rounded-2xl overflow-hidden shrink-0 bg-slate-100">
                             <Image
-                              src={booking.coverImage}
+                              src={booking.coverImage || STOCK_PHOTOS.royalBallroom}
                               alt={booking.partyTitle}
                               fill
-                              unoptimized={booking.coverImage.startsWith('data:') || booking.coverImage.startsWith('http')}
+                              unoptimized={
+                                !booking.coverImage ||
+                                booking.coverImage.startsWith('data:') ||
+                                booking.coverImage.startsWith('http')
+                              }
                               className="object-cover"
                             />
                           </div>

@@ -184,7 +184,7 @@ export default function VendorDashboard() {
     if (!venueProfile?.$id) return;
     const fetchReviews = async () => {
       try {
-        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
         const res = await fetch(`${baseUrl}/venues/${venueProfile.$id}/reviews`);
         
@@ -419,7 +419,7 @@ export default function VendorDashboard() {
 
   const handleLogout = async () => {
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
       await fetch(`${serverUrl}/auth/logout`, { 
         method: 'POST',
@@ -922,7 +922,7 @@ export default function VendorDashboard() {
 
           // Sync blocked dates from backend store as well
           try {
-            const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+            const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
             const cleanSrv = rawSrv.replace(/\/+$/, '');
             const apiSrv = cleanSrv.endsWith('/api') ? cleanSrv : `${cleanSrv}/api`;
             const bdRes = await fetch(`${apiSrv}/venues/${profile.$id}/blocked-dates`);
@@ -1376,7 +1376,7 @@ export default function VendorDashboard() {
     const previous = blockedDates;
     setBlockedDates(nextDates);
     try {
-      const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const rawSrv = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const cleanSrv = rawSrv.replace(/\/+$/, '');
       const apiSrv = cleanSrv.endsWith('/api') ? cleanSrv : `${cleanSrv}/api`;
       const res = await fetch(`${apiSrv}/venues/${venueProfile.$id}/blocked-dates`, {

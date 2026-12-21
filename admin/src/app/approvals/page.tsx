@@ -127,7 +127,7 @@ export default function ApprovalsQueue() {
   const [rejectReason, setRejectReason] = useState("");
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 

@@ -173,7 +173,7 @@ export default function AdminHostYourPartyPage() {
   const [inspectParty, setInspectParty] = useState<PartyEvent | null>(null);
   const [inspectBooking, setInspectBooking] = useState<PartyBooking | null>(null);
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 

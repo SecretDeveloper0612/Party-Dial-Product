@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ID, Query } from 'node-appwrite';
 import { getAppwriteServices } from '../utils/appwrite';
+import { sendPaymentConfirmationEmail } from '../utils/emailService';
 
 const getRazorpayAuth = (env) => {
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
@@ -65,7 +66,7 @@ export const createOrder = async (c) => {
         message: rzpRes.status === 401 ? `${msg} (Key ID: ${keyId.slice(0, 14)}...)` : msg,
       }, rzpRes.status >= 400 && rzpRes.status < 600 ? rzpRes.status : 500);
     }
-    return c.json(order, 200);
+    return c.json({ ...order, key_id: keyId }, 200);
   } catch (error) {
     return c.json({ error: error?.error?.description || error.message || 'Order creation failed' }, 500);
   }
@@ -73,11 +74,35 @@ export const createOrder = async (c) => {
 
 export const verifyPayment = async (c) => {
   try {
-    const body = await c.req.json();
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, venueId, venueName, ownerEmail, planId, planName, billingDuration, amount, billingDetails, couponUsed } = body;
+    const body = await c.req.json().catch(() => ({}));
+    const {
+      razorpay_order_id,
+      razorpay_subscription_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      venueId,
+      venueName,
+      ownerEmail,
+      planId,
+      planName,
+      billingDuration,
+      amount,
+      billingDetails,
+      couponUsed,
+    } = body;
+
+    if (!razorpay_payment_id || !razorpay_signature || (!razorpay_order_id && !razorpay_subscription_id)) {
+      return c.json({ status: 'error', message: 'Missing Razorpay verification parameters.' }, 400);
+    }
 
     const { keySecret, authHeader } = getRazorpayAuth(c.env);
-    const sign = razorpay_order_id + "|" + razorpay_payment_id;
+    if (!keySecret) {
+      return c.json({ status: 'error', message: 'Razorpay key secret not configured.' }, 500);
+    }
+
+    const sign = razorpay_subscription_id
+      ? `${razorpay_payment_id}|${razorpay_subscription_id}`
+      : `${razorpay_order_id}|${razorpay_payment_id}`;
     const expectedSign = crypto
       .createHmac("sha256", keySecret)
       .update(sign.toString())
@@ -87,63 +112,125 @@ export const verifyPayment = async (c) => {
       return c.json({ status: 'error', message: "Invalid signature sent!" }, 400);
     }
 
-    let paymentDetails = {};
-    if (authHeader) {
-      try {
-        const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
-          headers: { Authorization: authHeader },
-        });
-        if (payRes.ok) paymentDetails = await payRes.json();
-      } catch (e) {}
-    }
-
     const { databases, databaseId, collections } = getAppwriteServices(c.env);
     const PAYMENTS_COLLECTION_ID = c.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
-    let invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
-    
-    // PDF Generation Logic (Stubbed for Cloudflare Workers limits)
-    let invoiceFileId = null;
 
     try {
-      await databases.createDocument(databaseId, PAYMENTS_COLLECTION_ID, ID.unique(), {
-          razorpayOrderId: razorpay_order_id, razorpayPaymentId: razorpay_payment_id,
-          venueId: venueId || '', venueName: venueName || billingDetails?.name || '',
-          ownerEmail: ownerEmail || billingDetails?.email || '', planId: planId || '',
-          planName: planName || '', amount: amount, currency: paymentDetails.currency || 'INR',
-          method: paymentDetails.method || 'razorpay', status: 'captured', paidAt: new Date().toISOString(),
-          invoiceNumber, billingDetails: JSON.stringify(billingDetails), couponUsed: couponUsed || '',
-          invoiceFileId: invoiceFileId || ''
-      });
-    } catch (e) {}
-
-    try {
-      if (venueId) {
-        const startDate = new Date();
-        const durationMonths =
-          billingDuration === 'monthly'
-            ? 1
-            : billingDuration === 'quarterly'
-            ? 3
-            : billingDuration === 'halfYearly' || billingDuration === 'halfyear'
-            ? 6
-            : 12;
-        const expiryDate = new Date(startDate);
-        expiryDate.setMonth(expiryDate.getMonth() + durationMonths);
-
-        let updatedBilling = typeof billingDetails === 'string' ? JSON.parse(billingDetails) : (billingDetails || {});
-        updatedBilling.paidSince = startDate.toISOString();
-
-        await databases.updateDocument(databaseId, collections.venues, venueId, {
-            subscriptionPlan: planName || 'Standard',
-            subscriptionExpiry: expiryDate.toISOString(),
-            billingDetails: JSON.stringify(updatedBilling)
-        });
+      const existing = await databases.listDocuments(databaseId, PAYMENTS_COLLECTION_ID, [
+        Query.equal('razorpayPaymentId', razorpay_payment_id),
+        Query.limit(1),
+      ]);
+      if (existing.total > 0) {
+        return c.json({ status: 'error', message: 'This payment has already been verified.' }, 409);
       }
-    } catch (e) {}
+    } catch {}
 
-    return c.json({ status: 'success', message: "Payment verified successfully" }, 200);
+    let paymentDetails = {};
+    if (authHeader) {
+      const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+        headers: { Authorization: authHeader },
+      });
+      if (!payRes.ok) {
+        return c.json({ status: 'error', message: 'Could not verify payment with Razorpay.' }, 400);
+      }
+      paymentDetails = await payRes.json().catch(() => ({}));
+      const rzpStatus = String(paymentDetails?.status || '').toLowerCase();
+      if (!['captured', 'authorized'].includes(rzpStatus)) {
+        return c.json({ status: 'error', message: `Payment not completed (status: ${rzpStatus || 'unknown'}).` }, 400);
+      }
+      if (razorpay_order_id && paymentDetails.order_id && paymentDetails.order_id !== razorpay_order_id) {
+        return c.json({ status: 'error', message: 'Payment order ID mismatch.' }, 400);
+      }
+    }
+
+    const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+    let parsedBill = {};
+    try {
+      parsedBill = typeof billingDetails === 'string' ? JSON.parse(billingDetails) : (billingDetails || {});
+    } catch {
+      parsedBill = {};
+    }
+
+    const totalInr = paymentDetails?.amount ? Number(paymentDetails.amount) / 100 : Number(amount || 0);
+    const resolvedOwnerEmail = ownerEmail || parsedBill?.email || paymentDetails?.email || '';
+    const resolvedVenueName = venueName || parsedBill?.name || '';
+
+    await databases.createDocument(databaseId, PAYMENTS_COLLECTION_ID, ID.unique(), {
+      razorpayOrderId: razorpay_order_id || razorpay_subscription_id || '',
+      razorpayPaymentId: razorpay_payment_id,
+      venueId: venueId && !['MANUAL', 'QUICK-QUOTE'].includes(String(venueId)) ? String(venueId) : '',
+      venueName: resolvedVenueName,
+      ownerEmail: resolvedOwnerEmail,
+      planId: planId || '',
+      planName: planName || '',
+      amount: Math.round(totalInr),
+      currency: paymentDetails.currency || 'INR',
+      method: paymentDetails.method || 'razorpay',
+      status: 'captured',
+      paidAt: new Date().toISOString(),
+      invoiceNumber,
+      billingDetails: JSON.stringify(parsedBill),
+      couponUsed: couponUsed || '',
+      invoiceFileId: '',
+    });
+
+    let targetVenueId = venueId && !['MANUAL', 'QUICK-QUOTE'].includes(String(venueId)) ? String(venueId) : '';
+    if (!targetVenueId && resolvedOwnerEmail) {
+      try {
+        const matched = await databases.listDocuments(databaseId, collections.venues, [
+          Query.equal('contactEmail', resolvedOwnerEmail),
+          Query.limit(1),
+        ]);
+        if (matched.documents?.length > 0) targetVenueId = matched.documents[0].$id;
+      } catch {}
+    }
+
+    if (targetVenueId) {
+      const startDate = new Date();
+      const durationMonths =
+        billingDuration === 'monthly'
+          ? 1
+          : billingDuration === 'quarterly'
+          ? 3
+          : billingDuration === 'halfYearly' || billingDuration === 'halfyear'
+          ? 6
+          : 12;
+      const expiryDate = new Date(startDate);
+      expiryDate.setMonth(expiryDate.getMonth() + durationMonths);
+
+      const updatedBilling = { ...parsedBill, paidSince: startDate.toISOString() };
+      const venuePatch = {
+        subscriptionPlan: planName || 'Standard',
+        subscriptionExpiry: expiryDate.toISOString(),
+        subscriptionStatus: 'active',
+        billingDetails: JSON.stringify(updatedBilling),
+      };
+      try {
+        await databases.updateDocument(databaseId, collections.venues, targetVenueId, venuePatch);
+      } catch (updErr) {
+        if (updErr?.message?.includes('billingDetails')) {
+          const { billingDetails: _bd, ...safePatch } = venuePatch;
+          await databases.updateDocument(databaseId, collections.venues, targetVenueId, safePatch);
+        } else {
+          throw updErr;
+        }
+      }
+    }
+
+    if (resolvedOwnerEmail) {
+      sendPaymentConfirmationEmail(
+        c.env,
+        resolvedOwnerEmail,
+        resolvedVenueName || 'Partner',
+        planName || 'Membership Plan',
+        totalInr,
+        { invoiceNumber }
+      ).catch(() => {});
+    }
+
+    return c.json({ status: 'success', message: "Payment verified successfully", invoiceNumber }, 200);
   } catch (error) {
-    return c.json({ status: 'error', error: error.message }, 500);
+    return c.json({ status: 'error', message: error.message || 'Verification failed' }, 500);
   }
 };
 
@@ -154,12 +241,25 @@ export const getAllPayments = async (c) => {
 
     try {
       const result = await databases.listDocuments(databaseId, PAYMENTS_COLLECTION_ID, [Query.orderDesc('$createdAt'), Query.limit(100)]);
-      return c.json({ status: 'success', data: result.documents, source: 'appwrite' }, 200);
-    } catch (dbErr) {}
+      const sanitized = (result.documents || []).map((p) => {
+        let amt = Number(p.amount || 0);
+        if (p.method !== 'quote' && amt > 50000 && amt % 100 === 0) {
+          amt = amt / 100;
+        }
+        return { ...p, amount: amt };
+      });
+      return c.json({ status: 'success', data: sanitized, source: 'appwrite' }, 200);
+    } catch {}
 
-    const razorpay = getRazorpayInstance(c.env);
-    const from = Math.floor(Date.now() / 1000) - (90 * 24 * 60 * 60);
-    const payments = await razorpay.payments.all({ from, count: 100 });
+    const { authHeader } = getRazorpayAuth(c.env);
+    if (!authHeader) {
+      return c.json({ status: 'success', data: [], source: 'none' }, 200);
+    }
+    const from = Math.floor(Date.now() / 1000) - 90 * 24 * 60 * 60;
+    const payRes = await fetch(`https://api.razorpay.com/v1/payments?from=${from}&count=100`, {
+      headers: { Authorization: authHeader },
+    });
+    const payments = payRes.ok ? await payRes.json() : { items: [] };
 
     const mapped = (payments.items || []).map(p => ({
       $id: p.id, razorpayPaymentId: p.id, razorpayOrderId: p.order_id,
@@ -169,6 +269,38 @@ export const getAllPayments = async (c) => {
     }));
 
     return c.json({ status: 'success', data: mapped, source: 'razorpay' }, 200);
+  } catch (error) {
+    return c.json({ status: 'error', message: error.message }, 500);
+  }
+};
+
+export const updateStatus = async (c) => {
+  try {
+    const docId = c.req.param('id');
+    const body = await c.req.json().catch(() => ({}));
+    const { status } = body;
+    if (!status || !docId) {
+      return c.json({ status: 'error', message: 'Missing parameters' }, 400);
+    }
+    const { databases, databaseId } = getAppwriteServices(c.env);
+    const PAYMENTS_COLLECTION_ID = c.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
+    const updated = await databases.updateDocument(databaseId, PAYMENTS_COLLECTION_ID, docId, { status });
+    return c.json({ status: 'success', data: updated }, 200);
+  } catch (error) {
+    return c.json({ status: 'error', message: error.message }, 500);
+  }
+};
+
+export const deletePayment = async (c) => {
+  try {
+    const docId = c.req.param('id');
+    if (!docId) {
+      return c.json({ status: 'error', message: 'Missing ID' }, 400);
+    }
+    const { databases, databaseId } = getAppwriteServices(c.env);
+    const PAYMENTS_COLLECTION_ID = c.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
+    await databases.deleteDocument(databaseId, PAYMENTS_COLLECTION_ID, docId);
+    return c.json({ status: 'success', message: 'Deleted successfully' }, 200);
   } catch (error) {
     return c.json({ status: 'error', message: error.message }, 500);
   }

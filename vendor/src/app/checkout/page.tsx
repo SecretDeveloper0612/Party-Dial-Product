@@ -251,20 +251,33 @@ function CheckoutContent() {
         const currentUser = await account.get().catch(() => null);
 
         if (!currentUser) {
-          // If not logged in, redirect to login with return redirect
-          const currentPlan = searchParams.get('plan') || 'annually';
-          router.push(`/login?redirect=/checkout?plan=${currentPlan}`);
+          const fullReturn =
+            typeof window !== 'undefined'
+              ? `${window.location.pathname}${window.location.search}`
+              : `/checkout?plan=${searchParams.get('plan') || 'annually'}`;
+          router.push(`/login?redirect=${encodeURIComponent(fullReturn)}`);
           return;
         }
 
         setUser(currentUser);
 
-        // Pre-fill user details
+        let partnerPrefill: Record<string, string> = {};
+        try {
+          const rawDetails = searchParams.get('partnerDetails');
+          if (rawDetails) {
+            partnerPrefill = JSON.parse(decodeURIComponent(rawDetails));
+          }
+        } catch {}
+
+        // Pre-fill user details (with optional quotation partnerDetails fallback)
         setBilling(prev => ({
           ...prev,
-          contactName: prev.contactName || currentUser.name || '',
-          email: prev.email || currentUser.email || '',
-          phone: prev.phone || currentUser.phone || ''
+          businessName: prev.businessName || partnerPrefill.name || '',
+          contactName: prev.contactName || partnerPrefill.ownerName || currentUser.name || '',
+          email: prev.email || partnerPrefill.email || currentUser.email || '',
+          phone: prev.phone || partnerPrefill.mobile || currentUser.phone || '',
+          city: prev.city || partnerPrefill.city || '',
+          gstNumber: prev.gstNumber || partnerPrefill.gstNumber || urlGst || '',
         }));
 
         // Try to fetch venue document if already created
@@ -353,7 +366,7 @@ function CheckoutContent() {
     setIsProcessing(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = base.endsWith('/api') ? base : `${base}/api`;
 
       const totalPaise = Math.round(finalTotalWithGst * 100);

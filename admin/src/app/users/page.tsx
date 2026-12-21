@@ -342,7 +342,7 @@ export default function UserRoleManagement() {
   });
 
   const serverUrl = useMemo(() => {
-    const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+    const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
     const base = rawBase.replace(/\/+$/, '');
     return base.endsWith('/api') ? base : `${base}/api`;
   }, []);

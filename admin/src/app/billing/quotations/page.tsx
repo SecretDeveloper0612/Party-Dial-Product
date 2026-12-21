@@ -60,7 +60,7 @@ export default function QuotationsPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://party-dial-product-server.onrender.com/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 

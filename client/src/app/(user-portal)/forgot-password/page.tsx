@@ -25,14 +25,18 @@ export default function ForgotPasswordPage() {
     try {
       const raw =
         process.env.NEXT_PUBLIC_SERVER_URL ||
-        'https://party-dial-product-server.onrender.com/api';
+        'https://api.partydial.com/api';
       const clean = raw.replace(/\/+$/, '');
       const baseUrl = clean.endsWith('/api') ? clean : `${clean}/api`;
 
       const res = await fetch(`${baseUrl}/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          portal: 'client',
+          origin: typeof window !== 'undefined' ? window.location.origin : '',
+        }),
       });
 
       const data = await res.json().catch(() => ({}));

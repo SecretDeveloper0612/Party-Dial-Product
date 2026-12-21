@@ -301,10 +301,11 @@ export default function Header() {
           ? `/api/pincode/${locationInput}`
           : `/api/postoffice/${locationInput}`;
         
-        const response = await fetch(url);
+        const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
 
-        if (data[0].Status === 'Success') {
+        if (Array.isArray(data) && data[0]?.Status === 'Success') {
           const offices = data[0].PostOffice || [];
           const filteredOffices = offices.filter((office: any) => 
             office.State && office.State.toLowerCase() === 'uttarakhand'

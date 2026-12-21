@@ -302,7 +302,7 @@ export default function VenueDetailClient({
     setIsSubmittingLead(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
       const response = await fetch(`${baseUrl}/venues/leads`, {
         method: 'POST',
@@ -361,7 +361,7 @@ export default function VenueDetailClient({
 
     setIsSubmittingClaim(true);
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const cleanBase = base.replace(/\/+$/, '');
       const baseUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
 
@@ -408,7 +408,7 @@ export default function VenueDetailClient({
         setIsLoading(true);
       }
       try {
-        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
         const fetchUrl = `${baseUrl}/venues/${id}`;
         const response = await fetch(fetchUrl);
@@ -428,7 +428,7 @@ export default function VenueDetailClient({
 
           // Fetch Similar Venues based on Pincode/City
           try {
-            const baseS = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+            const baseS = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
             const baseUrl = baseS.endsWith('/api') ? baseS : `${baseS}/api`;
             const allResp = await fetch(`${baseUrl}/venues?verified=true`);
             const allResult = await allResp.json();
@@ -463,7 +463,7 @@ export default function VenueDetailClient({
           return;
         }
       } catch (err) {
-        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
         console.warn(`API Fetch failed from ${baseUrl}/venues/${id}, trying mock data:`, err);
       }
@@ -568,7 +568,7 @@ export default function VenueDetailClient({
       setIsLoadingReviews(true);
     }
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
       const fetchUrl = `${baseUrl}/venues/${id}/reviews`;
       const response = await fetch(fetchUrl, { cache: 'no-store' });
@@ -577,7 +577,7 @@ export default function VenueDetailClient({
         setReviews(result.data || []);
       }
     } catch (err) {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
       console.warn(`Could not refresh reviews from ${baseUrl}/venues/${id}/reviews:`, err instanceof Error ? err.message : String(err));
     } finally {
@@ -639,7 +639,7 @@ export default function VenueDetailClient({
     
     setIsSubmittingReview(true);
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
       const response = await fetch(`${baseUrl}/venues/reviews`, {
         method: 'POST',

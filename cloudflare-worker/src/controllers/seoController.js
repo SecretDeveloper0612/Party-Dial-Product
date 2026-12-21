@@ -150,7 +150,15 @@ export const upsertCity = async (c) => {
 
     store.updatedAt = new Date().toISOString();
     await writeDoStore(c.env, SEO_STORE_KEY, store);
-    return c.json({ status: 'success', data: nextCity, cities: mergeCities(store.customCities) }, 200);
+
+    let discoveredCities = [];
+    try {
+      const { databases, databaseId, collections } = getAppwriteServices(c.env);
+      const res = await databases.listDocuments(databaseId, collections.venues, [Query.limit(5000)]);
+      discoveredCities = Array.from(new Set((res.documents || []).map((v) => String(v.city || '').trim()).filter(Boolean)));
+    } catch {}
+
+    return c.json({ status: 'success', data: nextCity, cities: mergeCities(store.customCities, discoveredCities) }, 200);
   } catch (err) {
     return c.json({ status: 'error', message: err.message }, 500);
   }

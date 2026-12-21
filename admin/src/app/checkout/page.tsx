@@ -110,7 +110,7 @@ function CheckoutContent() {
     gstNumber: ""
   });
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://party-dial-product-server.onrender.com/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
@@ -314,7 +314,11 @@ function CheckoutContent() {
                     });
                     const result = await verifyRes.json();
                     if (result.status === 'success') {
-                        setSuccessData(result.data);
+                        setSuccessData({
+                          ...(result.data || {}),
+                          razorpayPaymentId: response?.razorpay_payment_id || '',
+                          invoiceNumber: result.invoiceNumber || '',
+                        });
                         setStep(4); 
                     } else {
                         alert("Payment verification failed. Contact support.");
@@ -722,7 +726,9 @@ function CheckoutContent() {
                  </div>
                  <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-black text-slate-400 uppercase tracking-widest text-left">Transaction ID</span>
-                    <span className="text-xs font-black text-slate-700">#PAY-{Date.now().toString().slice(-6)}</span>
+                    <span className="text-xs font-black text-slate-700">
+                      {successData?.razorpayPaymentId || successData?.invoiceNumber || 'Confirmed'}
+                    </span>
                  </div>
                  <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-slate-400 uppercase tracking-widest text-left">Activation</span>

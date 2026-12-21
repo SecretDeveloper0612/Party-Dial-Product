@@ -12,5 +12,7 @@ router.post('/forgot-password', authController.forgotPassword);
 router.post('/reset-password', authController.resetPassword);
 router.post('/complete-registration', authController.completeRegistration);
 router.post('/check-phone', authController.checkPhone);
+router.post('/check-email-role', authController.checkEmailRole);
+router.post('/otp-guard', authController.otpGuard);
 
 export default router;

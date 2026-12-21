@@ -23,6 +23,7 @@ import {
   formatLastBookingLabel,
   isBookingClosed,
 } from '@/data/parties';
+import { STOCK_PHOTOS } from '@/data/stockPhotos';
 
 interface PartyCardProps {
   party: PartyEvent;
@@ -47,10 +48,14 @@ export default function PartyCard({
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
         <Link href={`/parties/${party.slug}`} className="block w-full h-full">
           <Image
-            src={party.coverImage}
+            src={party.coverImage || STOCK_PHOTOS.royalBallroom}
             alt={party.title}
             fill
-            unoptimized={party.coverImage.startsWith('data:') || party.coverImage.startsWith('http')}
+            unoptimized={
+              !party.coverImage ||
+              party.coverImage.startsWith('data:') ||
+              party.coverImage.startsWith('http')
+            }
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             className="object-cover group-hover:scale-105 transition-transform duration-500"
           />

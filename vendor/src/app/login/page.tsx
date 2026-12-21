@@ -30,7 +30,7 @@ function AuthContent() {
     setForgotError('');
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
       
       const response = await fetch(`${serverUrl}/auth/forgot-password`, {
@@ -157,7 +157,7 @@ function AuthContent() {
   };
 
   const handleSignUp = async () => {
-    const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+    const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
     const serverUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
     
     const response = await fetch(`${serverUrl}/auth/register`, {

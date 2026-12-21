@@ -274,7 +274,7 @@ function VenueManagementContent() {
     if (!accessVenue) return;
     setGrantingAccess(true);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
       const base = rawBase.replace(/\/+$/, "");
       const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
@@ -310,7 +310,7 @@ function VenueManagementContent() {
     if (!confirm(`Revoke paid access for "${venue.name}"?`)) return;
     setUpdating(true);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
       const base = rawBase.replace(/\/+$/, "");
       const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
@@ -347,7 +347,7 @@ function VenueManagementContent() {
     
     try {
       const session = JSON.parse(sessionStr);
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
       
@@ -380,7 +380,7 @@ function VenueManagementContent() {
     setLoading(true);
     setError(null);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
       const res = await fetch(`${serverUrl}/venues`, { cache: "no-store" });
@@ -414,7 +414,7 @@ function VenueManagementContent() {
     if (!selectedVenue) return;
     setUpdating(true);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
@@ -457,7 +457,7 @@ function VenueManagementContent() {
     if (!venueToDelete) return;
     setDeleting(true);
     try {
-      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+      const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
       const base = rawBase.replace(/\/+$/, "");
       const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 
@@ -570,7 +570,14 @@ function VenueManagementContent() {
       const userRole = currentUser?.prefs?.role;
       if (userRole === "Super Admin") return true;
 
-      const assignedVenues = JSON.parse(currentUser?.prefs?.assignedVenues || "[]");
+      let assignedVenues: string[] = [];
+      try {
+        const rawAssigned = currentUser?.prefs?.assignedVenues;
+        const parsed = Array.isArray(rawAssigned) ? rawAssigned : JSON.parse(rawAssigned || "[]");
+        if (Array.isArray(parsed)) assignedVenues = parsed;
+      } catch {
+        assignedVenues = [];
+      }
       const hasDirectAccess = assignedVenues.includes(v.id);
       
       // If the user has explicitly assigned venues, restrict them strictly to those venues
@@ -991,7 +998,7 @@ function VenueManagementContent() {
                       e.stopPropagation();
                       const endpoint = venue.isVerified ? 'reject' : 'approve';
                       try {
-                        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+                        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
                         const res = await fetch(`${serverUrl}/venues/${venue.id}/${endpoint}`, { method: 'PATCH' });
@@ -1576,7 +1583,7 @@ function VenueManagementContent() {
                       const endpoint = selectedVenue.isVerified ? 'reject' : 'approve';
                       setUpdating(true);
                       try {
-                        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+                        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
                         const res = await fetch(`${serverUrl}/venues/${selectedVenue.id}/${endpoint}`, { method: 'PATCH' });

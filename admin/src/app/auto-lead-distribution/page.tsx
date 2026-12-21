@@ -250,7 +250,7 @@ export default function AutoLeadDistributionPage() {
   const [batchSegmentFilter, setBatchSegmentFilter] = useState<string>("ALL");
   const [selectedAuditBatchId, setSelectedAuditBatchId] = useState<string>("");
 
-  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+  const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
   const base = rawBase.replace(/\/+$/, "");
   const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
   const [phoneDrafts, setPhoneDrafts] = useState<Record<string, string>>({});

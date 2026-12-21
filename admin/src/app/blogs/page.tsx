@@ -67,7 +67,7 @@ const BLOG_CATEGORIES = [
 ];
 
 function getServerApiUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:5005/api';
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
   const clean = raw.replace(/\/+$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 }

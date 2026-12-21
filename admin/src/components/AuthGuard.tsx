@@ -100,7 +100,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
       // Sync latest role, permissions, and active status in background for non-master users
       if (user?.$id && user.$id !== "master_admin") {
-        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5005/api";
+        const rawBase = process.env.NEXT_PUBLIC_SERVER_URL || "https://api.partydial.com/api";
         const base = rawBase.replace(/\/+$/, "");
         const serverUrl = base.endsWith("/api") ? base : `${base}/api`;
 

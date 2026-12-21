@@ -468,7 +468,7 @@ export default function AISearchPage() {
   useEffect(() => {
     const fetchVenues = async () => {
       try {
-        const envBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const envBase = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const base = typeof window !== 'undefined' && envBase.includes('localhost') ? envBase.replace('localhost', window.location.hostname) : envBase;
         const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
         const response = await fetch(`${baseUrl}/venues?verified=true`);

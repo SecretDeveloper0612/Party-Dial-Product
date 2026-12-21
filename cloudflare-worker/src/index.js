@@ -16,6 +16,7 @@ import claimRoutes from './routes/claimRoutes'
 import partyBookingRoutes from './routes/partyBookingRoutes'
 import blogRoutes from './routes/blogRoutes'
 import seoRoutes from './routes/seoRoutes'
+import supportRoutes from './routes/supportRoutes'
 
 const app = new Hono()
 
@@ -48,6 +49,12 @@ app.use('/*', async (c, next) => {
   return corsMiddleware(c, next)
 })
 
+app.use('/api/*', async (c, next) => {
+  await next()
+  c.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+  c.header('Pragma', 'no-cache')
+})
+
 app.get('/', (c) => {
   return c.json({ message: 'Welcome to PartyDial API - Powered by Cloudflare Workers & Hono' })
 })
@@ -69,23 +76,17 @@ app.route('/api/config', configRoutes)
 app.route('/api/party-bookings', partyBookingRoutes)
 app.route('/api/blogs', blogRoutes)
 app.route('/api/seo', seoRoutes)
-
-import { sendPasswordResetEmail } from './utils/emailService';
-
-app.get('/api/test-email', async (c) => {
-  try {
-    await sendPasswordResetEmail(c.env, 'admin@partydial.com', 'http://test.com');
-    return c.json({ status: 'success' });
-  } catch (err) {
-    return c.json({ status: 'error', message: err.message, stack: err.stack }, 500);
-  }
-});
+app.route('/api/support', supportRoutes)
 
 // Realtime Route - Forward to Durable Object
 app.all('/api/realtime', async (c) => {
   const id = c.env.REALTIME_DO.idFromName("global");
   const obj = c.env.REALTIME_DO.get(id);
   return obj.fetch(c.req.raw);
+});
+
+app.notFound((c) => {
+  return c.json({ status: 'error', message: `Route not found: ${c.req.method} ${c.req.path}` }, 404);
 });
 
 export default app;

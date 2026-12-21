@@ -74,7 +74,7 @@ export default function SignupPage() {
       const { account, ID } = await import('@/lib/appwrite');
       const raw =
         process.env.NEXT_PUBLIC_SERVER_URL ||
-        'https://party-dial-product-server.onrender.com/api';
+        'https://api.partydial.com/api';
       const clean = raw.replace(/\/+$/, '');
       const baseUrl = clean.endsWith('/api') ? clean : `${clean}/api`;
 

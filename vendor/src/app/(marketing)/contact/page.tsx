@@ -20,14 +20,44 @@ import Link from 'next/link';
 export default function ContactPage() {
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [submitted, setSubmitted] = useState(false);
+   const [submitError, setSubmitError] = useState('');
+   const [contactForm, setContactForm] = useState({
+      name: '',
+      venueName: '',
+      email: '',
+      phone: '',
+      message: '',
+   });
 
-   const handleSubmit = (e: React.FormEvent) => {
+   const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       setIsSubmitting(true);
-      setTimeout(() => {
-         setIsSubmitting(false);
+      setSubmitError('');
+      try {
+         const raw = (process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api').replace(/\/+$/, '');
+         const serverUrl = raw.endsWith('/api') ? raw : `${raw}/api`;
+         const res = await fetch(`${serverUrl}/leads/partner-enquiry`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               name: contactForm.name,
+               venueName: contactForm.venueName,
+               email: contactForm.email,
+               phone: contactForm.phone,
+               plan: `Contact Inquiry: ${contactForm.message.slice(0, 140)}`,
+            }),
+         });
+         const data = await res.json().catch(() => ({}));
+         if (!res.ok || data.status === 'error') {
+            throw new Error(data.message || 'Unable to submit inquiry right now.');
+         }
          setSubmitted(true);
-      }, 1500);
+         setContactForm({ name: '', venueName: '', email: '', phone: '', message: '' });
+      } catch (err: any) {
+         setSubmitError(err?.message || 'Unable to submit inquiry right now.');
+      } finally {
+         setIsSubmitting(false);
+      }
    };
 
    return (
@@ -231,6 +261,11 @@ export default function ContactPage() {
                            </motion.div>
                         ) : (
                            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+                              {submitError && (
+                                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                                    {submitError}
+                                 </div>
+                              )}
                               <div>
                                  <h3 className="text-lg sm:text-xl font-semibold font-poppins text-slate-900 tracking-tight mb-1">
                                     Tell Us About Your Venue
@@ -248,6 +283,8 @@ export default function ContactPage() {
                                     <input 
                                        required 
                                        type="text"
+                                       value={contactForm.name}
+                                       onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
                                        className="w-full h-11 sm:h-12 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 text-slate-900 text-sm font-normal font-poppins focus:border-pd-pink focus:ring-4 focus:ring-pd-pink/10 outline-none transition-all placeholder:text-slate-400"
                                        placeholder="e.g. Rajesh Sharma" 
                                     />
@@ -259,6 +296,8 @@ export default function ContactPage() {
                                     <input 
                                        required 
                                        type="text"
+                                       value={contactForm.venueName}
+                                       onChange={(e) => setContactForm({ ...contactForm, venueName: e.target.value })}
                                        className="w-full h-11 sm:h-12 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 text-slate-900 text-sm font-normal font-poppins focus:border-pd-pink focus:ring-4 focus:ring-pd-pink/10 outline-none transition-all placeholder:text-slate-400"
                                        placeholder="e.g. Royal Crystal Banquet" 
                                     />
@@ -272,7 +311,9 @@ export default function ContactPage() {
                                     </label>
                                     <input 
                                        required 
-                                       type="email" 
+                                       type="email"
+                                       value={contactForm.email}
+                                       onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
                                        className="w-full h-11 sm:h-12 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 text-slate-900 text-sm font-normal font-poppins focus:border-pd-pink focus:ring-4 focus:ring-pd-pink/10 outline-none transition-all placeholder:text-slate-400"
                                        placeholder="owner@venue.com" 
                                     />
@@ -283,7 +324,9 @@ export default function ContactPage() {
                                     </label>
                                     <input 
                                        required 
-                                       type="tel" 
+                                       type="tel"
+                                       value={contactForm.phone}
+                                       onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
                                        className="w-full h-11 sm:h-12 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 text-slate-900 text-sm font-normal font-poppins focus:border-pd-pink focus:ring-4 focus:ring-pd-pink/10 outline-none transition-all placeholder:text-slate-400"
                                        placeholder="+91 98765 43210" 
                                     />
@@ -297,6 +340,8 @@ export default function ContactPage() {
                                  <textarea 
                                     required 
                                     rows={3}
+                                    value={contactForm.message}
+                                    onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
                                     className="w-full bg-white border border-slate-200 rounded-xl p-3 sm:p-4 text-slate-900 text-sm font-normal font-poppins focus:border-pd-pink focus:ring-4 focus:ring-pd-pink/10 outline-none transition-all resize-none placeholder:text-slate-400"
                                     placeholder="Please describe how we can assist you (e.g., plan queries, lead requirements, city coverage)..."
                                  />

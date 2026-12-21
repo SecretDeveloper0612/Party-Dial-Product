@@ -127,7 +127,7 @@ export default function VerificationModal({ isOpen, onClose, venueProfile }: Ver
           }),
         }).catch(() => {});
 
-        const rawServerUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+        const rawServerUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
         const cleanBase = rawServerUrl.replace(/\/+$/, '');
         const serverUrl = cleanBase.endsWith('/api') ? cleanBase : `${cleanBase}/api`;
         await fetch(`${serverUrl}/venues/notify-documents`, {

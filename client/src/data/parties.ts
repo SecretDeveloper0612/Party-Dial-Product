@@ -179,9 +179,10 @@ const BOOKINGS_STORAGE_KEY = 'partydial_party_bookings_v1';
 const WISHLIST_STORAGE_KEY = 'partydial_party_wishlist_v1';
 
 let runtimeSyncedParties: PartyEvent[] = [];
+let runtimeSyncedBookings: PartyBooking[] = [];
 
 function getPartyApiBase(): string {
-  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+  const raw = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
   const clean = raw.replace(/\/+$/, '');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 }
@@ -453,7 +454,10 @@ export function deleteHostedParty(partyId: string): PartyEvent[] {
     const raw = localStorage.getItem(PARTIES_STORAGE_KEY);
     const existing: PartyEvent[] = raw ? JSON.parse(raw) : [];
     const updated = existing.filter((p) => p.id !== partyId);
-    localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
+    runtimeSyncedParties = runtimeSyncedParties.filter((p) => p.id !== partyId);
+    try {
+      localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
     window.dispatchEvent(new Event('partydial-parties-updated'));
     syncPartyRequest(`/parties/${encodeURIComponent(partyId)}`, 'DELETE');
     return getStoredParties();
@@ -465,18 +469,20 @@ export function deleteHostedParty(partyId: string): PartyEvent[] {
 export function toggleHostedPartyStatus(partyId: string): PartyEvent[] {
   if (typeof window === 'undefined') return MOCK_PARTIES;
   try {
+    const currentParty = getStoredParties().find((p) => p.id === partyId);
+    const nextStatus: 'live' | 'paused' = currentParty?.bookingStatus === 'paused' ? 'live' : 'paused';
+
     const raw = localStorage.getItem(PARTIES_STORAGE_KEY);
     const existing: PartyEvent[] = raw ? JSON.parse(raw) : [];
-    let toggledStatus: 'live' | 'paused' = 'live';
-    const updated = existing.map((p) => {
-      if (p.id !== partyId) return p;
-      const nextStatus: 'live' | 'paused' = p.bookingStatus === 'paused' ? 'live' : 'paused';
-      toggledStatus = nextStatus;
-      return { ...p, bookingStatus: nextStatus };
-    });
-    localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
+    const updated = existing.map((p) => (p.id === partyId ? { ...p, bookingStatus: nextStatus } : p));
+    runtimeSyncedParties = runtimeSyncedParties.map((p) =>
+      p.id === partyId ? { ...p, bookingStatus: nextStatus } : p
+    );
+    try {
+      localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
     window.dispatchEvent(new Event('partydial-parties-updated'));
-    syncPartyRequest(`/parties/${encodeURIComponent(partyId)}`, 'PATCH', { bookingStatus: toggledStatus });
+    syncPartyRequest(`/parties/${encodeURIComponent(partyId)}`, 'PATCH', { bookingStatus: nextStatus });
     return getStoredParties();
   } catch {
     return MOCK_PARTIES;
@@ -505,15 +511,38 @@ export function isBookingClosed(party: PartyEvent): boolean {
   return false;
 }
 
+export async function fetchSyncedBookings(): Promise<PartyBooking[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const res = await fetch(`${getPartyApiBase()}/party-bookings/bookings`, { cache: 'no-store' });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.status === 'success' && Array.isArray(json.data)) {
+      runtimeSyncedBookings = json.data as PartyBooking[];
+      window.dispatchEvent(new Event('partydial-bookings-updated'));
+    }
+  } catch {}
+  return getStoredBookings();
+}
+
 export function getStoredBookings(): PartyBooking[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(BOOKINGS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const localList: PartyBooking[] = raw ? JSON.parse(raw) : [];
+    const seen = new Set<string>();
+    const merged: PartyBooking[] = [];
+    for (const list of [Array.isArray(localList) ? localList : [], runtimeSyncedBookings]) {
+      for (const b of list) {
+        const key = b?.bookingCode || b?.id;
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          merged.push(b);
+        }
+      }
+    }
+    return merged;
   } catch {
-    return [];
+    return runtimeSyncedBookings;
   }
 }
 

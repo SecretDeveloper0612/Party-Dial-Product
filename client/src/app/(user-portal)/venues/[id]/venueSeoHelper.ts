@@ -101,7 +101,7 @@ export function normalizeVenueId(rawId: string): string {
 export function getServerApiBase(): string {
   const serverUrl =
     process.env.NEXT_PUBLIC_SERVER_URL ||
-    'https://party-dial-product-server.onrender.com/api';
+    'https://api.partydial.com/api';
   const clean = serverUrl.replace(/\/+$/, '').replace('http://localhost:', 'http://127.0.0.1:');
   return clean.endsWith('/api') ? clean : `${clean}/api`;
 }

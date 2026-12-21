@@ -13,10 +13,10 @@ routes = [
 
 [vars]
 # Add non-sensitive variables here. 
-# Secrets like APPWRITE_API_KEY, RAZORPAY_KEY_SECRET, EMAIL_PASS must be set via `wrangler secret put <NAME>`
+# Secrets like APPWRITE_API_KEY, RAZORPAY_KEY_SECRET, RESEND_API_KEY must be set via `wrangler secret put <NAME>`
 ADMIN_EMAIL = "admin@partydial.com"
 ADMIN_PASS = "Admin123"
-ALLOWED_ORIGINS = "https://www.partydial.com,https://partydial.com,https://partner.partydial.com,https://admin.partydial.com,http://localhost:5173,http://localhost:3000"
+ALLOWED_ORIGINS = "https://www.partydial.com,https://partydial.com,https://partner.partydial.com,https://admin.partydial.com,http://localhost:5173,http://localhost:3000,http://localhost:3001,http://localhost:3002"
 
 APPWRITE_ENDPOINT = "https://sgp.cloud.appwrite.io/v1"
 APPWRITE_PROJECT_ID = "69ae84bc001ca4edf8c2"
@@ -26,16 +26,18 @@ APPWRITE_STORAGE_BUCKET_ID = "venues_photos"
 APPWRITE_LEADS_COLLECTION_ID = "69cf7b100035f0d02235"
 APPWRITE_REVIEWS_COLLECTION_ID = "69d0f0eb001cad584e09"
 APPWRITE_PAYMENTS_COLLECTION_ID = "payments"
+APPWRITE_PLANS_COLLECTION_ID = "plans"
+APPWRITE_COUPONS_COLLECTION_ID = "coupons"
+APPWRITE_SUPPORT_COLLECTION_ID = "support-tickets"
+APPWRITE_LEAD_DISTRIBUTIONS_COLLECTION_ID = "lead_distributions"
 RAZORPAY_KEY_ID = "rzp_live_Sc3FmAUs6jAztV"
 EMAIL_FROM = "noreply@partydial.com"
-EMAIL_HOST = "smtp.hostinger.com"
-EMAIL_PORT = "465"
-EMAIL_SECURE = "true"
-EMAIL_USER = "noreply@partydial.com"
-EMAIL_PASS = ""
-FRONTEND_URL = "https://partner.partydial.com/"
+FRONTEND_URL = "https://partner.partydial.com"
+FRONTEND_VENDOR_URL = "https://partner.partydial.com"
+FRONTEND_CLIENT_URL = "https://www.partydial.com"
+VENDOR_LOGIN_URL = "https://partner.partydial.com/login"
 GOOGLE_SHEET_LEADS_URL = "https://docs.google.com/spreadsheets/d/1XNlvYSqfslCk79dwO-lPdfO1ybq4IBhVjP5G1L4ukLQ/edit?gid=0#gid=0"
-NODE_ENV = "development"
+NODE_ENV = "production"
 PORT = "5005"
 
 # Cron triggers for background tasks

@@ -81,7 +81,7 @@ const PartnerInquiryPopup = ({ isOpen, onClose, venueProfile }: PartnerInquiryPo
     setIsSubmitting(true);
 
     try {
-      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com';
+      const base = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com';
       const baseUrl = base.endsWith('/api') ? base : `${base}/api`;
       
       const response = await fetch(`${baseUrl}/leads/partner-enquiry`, {

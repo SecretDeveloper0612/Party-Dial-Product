@@ -47,7 +47,7 @@ function ResetPasswordForm() {
     setError('');
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://party-dial-product-server.onrender.com/api';
+      const baseUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://api.partydial.com/api';
       const serverUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`;
 
       const response = await fetch(`${serverUrl}/auth/reset-password`, {
