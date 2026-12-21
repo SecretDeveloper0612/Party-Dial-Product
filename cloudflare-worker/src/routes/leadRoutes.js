@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import * as leadController from '../controllers/leadController';
+import * as crmLeadController from '../controllers/crmLeadController';
 
 const router = new Hono();
 
@@ -13,5 +14,12 @@ router.post('/partner-enquiry', leadController.savePartnerEnquiry);
 router.get('/price-leads', leadController.getPriceLeads);
 router.get('/venue-leads-check', leadController.getVenueLeadsForAdmin);
 router.post('/redistribute-old', leadController.redistributeOldLeads);
+
+// B2B Venue Partner Sales CRM endpoints
+router.get('/crm', crmLeadController.listCrmLeads);
+router.post('/crm', crmLeadController.createCrmLead);
+router.patch('/crm/:id', crmLeadController.updateCrmLead);
+router.post('/crm/:id/activities', crmLeadController.addCrmLeadActivity);
+router.delete('/crm/:id', crmLeadController.deleteCrmLead);
 
 export default router;

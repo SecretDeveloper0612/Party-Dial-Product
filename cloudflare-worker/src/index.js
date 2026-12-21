@@ -23,9 +23,17 @@ app.use('/*', async (c, next) => {
   
   const corsMiddleware = cors({
     origin: (origin) => {
-      // Allow requests with no origin (mobile) or if it's in the allowed list
       if (!origin || allowedOrigins.includes(origin)) {
         return origin;
+      }
+      try {
+        const parsed = new URL(origin);
+        const host = parsed.hostname.toLowerCase();
+        if (host === 'partydial.com' || host.endsWith('.partydial.com') || host === 'localhost' || host === '127.0.0.1') {
+          return origin;
+        }
+      } catch {
+        // ignore invalid origin header
       }
       return null;
     },

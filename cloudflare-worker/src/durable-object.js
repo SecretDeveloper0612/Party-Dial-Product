@@ -9,8 +9,30 @@ export class RealtimeDO {
   async fetch(request) {
     const url = new URL(request.url);
 
-    // Only allow websocket upgrades
+    // Only allow websocket upgrades (or internal DO RPC endpoints)
     if (request.headers.get("Upgrade") !== "websocket") {
+      // Internal persistent Sales CRM store endpoints
+      if (url.pathname === "/crm/leads" && request.method === "GET") {
+        const leads = (await this.state.storage.get("crm_leads")) || [];
+        return new Response(JSON.stringify({ leads }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.pathname === "/crm/leads" && request.method === "PUT") {
+        try {
+          const body = await request.json();
+          const leads = Array.isArray(body?.leads) ? body.leads : [];
+          await this.state.storage.put("crm_leads", leads);
+          return new Response(JSON.stringify({ success: true, count: leads.length }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        } catch (err) {
+          return new Response(JSON.stringify({ error: err.message }), { status: 400 });
+        }
+      }
+
       // Internal POST request to broadcast an event
       if (request.method === "POST" && url.pathname === "/emit") {
         try {

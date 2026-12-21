@@ -133,7 +133,10 @@ export const login = async (c) => {
                     $id: 'master_admin',
                     name: 'Master Administrator',
                     email,
-                    prefs: { role: 'Super Admin' }
+                    prefs: {
+                        role: 'Super Admin',
+                        moduleAccess: JSON.stringify(['Dashboard', 'Venues', 'Approvals', 'Leads', 'Billing', 'Users', 'Settings'])
+                    }
                 }
             }, 200);
         }
@@ -141,7 +144,12 @@ export const login = async (c) => {
         try {
             const session = await tempAccount.createEmailPasswordSession(email, password);
             const user = await users.get(session.userId);
-            const prefs = await users.getPrefs(session.userId);
+            const rawPrefs = await users.getPrefs(session.userId);
+            const { resetToken: _rt, resetExpires: _re, ...prefs } = rawPrefs || {};
+
+            if (user.status === false || prefs.status === 'Inactive') {
+                return c.json({ status: 'error', message: 'Your account has been suspended by an administrator.' }, 403);
+            }
 
             return c.json({
                 status: 'success',
