@@ -58,6 +58,7 @@ function getApiBaseUrl() {
 export default function PopupInquiry() {
   const pathname = usePathname();
   const isPartyRoute =
+    pathname?.startsWith('/event-inquiry') ||
     pathname?.startsWith('/parties') ||
     pathname?.startsWith('/host-party') ||
     pathname?.startsWith('/my-tickets') ||

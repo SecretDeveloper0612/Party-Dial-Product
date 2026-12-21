@@ -35,5 +35,5 @@ export const STOCK_PHOTOS = {
   cateringBuffet:
     'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1200&q=75&fm=webp',
   inquiryConcierge:
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1000&q=75&fm=webp',
+    'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=75&fm=webp',
 } as const;

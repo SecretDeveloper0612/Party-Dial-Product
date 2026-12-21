@@ -1000,14 +1000,14 @@ function EventInquiryContent() {
             <div className="bg-white sm:bg-slate-50/80 rounded-2xl sm:rounded-[36px] shadow-sm sm:shadow-[0_25px_60px_-15px_rgba(15,23,42,0.12)] overflow-hidden border border-slate-200/90 grid grid-cols-1 lg:grid-cols-12 min-h-0 lg:min-h-[800px]">
               
               {/* LEFT SIDE: CAMPAIGN VISUAL ONLY (Hidden on mobile responsive, visible on lg screens) */}
-              <div className="hidden lg:flex lg:col-span-5 relative bg-pink-50/30 overflow-hidden lg:min-h-full items-center justify-center">
+              <div className="hidden lg:flex lg:col-span-5 relative bg-slate-900 overflow-hidden lg:min-h-full items-center justify-center">
                 <Image
-                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1200&q=80"
-                  alt="PartyDial Event Inquiry"
+                  src="https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=75&fm=webp"
+                  alt="Luxury banquet hall and event decoration setup"
                   fill
                   priority
                   sizes="(max-width: 1024px) 100vw, 42vw"
-                  className="object-cover object-top"
+                  className="object-cover object-center"
                 />
               </div>
 
