@@ -370,11 +370,10 @@ export function getPartyBySlugOrId(slugOrId: string): PartyEvent | undefined {
   return all.find((p) => p.slug === slugOrId || p.id === slugOrId);
 }
 
-function persistPartyLocally(party: PartyEvent): { sanitizedParty: PartyEvent; parties: PartyEvent[] } {
-  const existing = getRawHostedParties();
+function sanitizePartyForPersist(party: PartyEvent): PartyEvent {
   const confirmedCounts = getConfirmedCountsByParty(getStoredBookings())[party.id];
   // Strip runtime booking additions before persisting baseline soldQty so live counts never double-count
-  const sanitizedParty: PartyEvent = {
+  return {
     ...party,
     tiers: party.tiers.map((t) => {
       const bookedRuntime = confirmedCounts
@@ -389,6 +388,11 @@ function persistPartyLocally(party: PartyEvent): { sanitizedParty: PartyEvent; p
       };
     }),
   };
+}
+
+function persistPartyLocally(party: PartyEvent): { sanitizedParty: PartyEvent; parties: PartyEvent[] } {
+  const existing = getRawHostedParties();
+  const sanitizedParty = sanitizePartyForPersist(party);
 
   const existsIndex = existing.findIndex((p) => p.id === sanitizedParty.id);
   const updated =
@@ -416,9 +420,13 @@ export async function saveHostedPartyAsync(
 ): Promise<{ ok: boolean; error?: string; parties: PartyEvent[] }> {
   if (typeof window === 'undefined') return { ok: false, error: 'Client only', parties: MOCK_PARTIES };
   try {
-    const { sanitizedParty } = persistPartyLocally(party);
+    const sanitizedParty = sanitizePartyForPersist(party);
     const syncRes = await syncPartyRequestAsync('/parties', 'POST', sanitizedParty);
-    return { ok: syncRes.ok, error: syncRes.error, parties: getStoredParties() };
+    if (!syncRes.ok) {
+      return { ok: false, error: syncRes.error, parties: getStoredParties() };
+    }
+    const { parties } = persistPartyLocally(sanitizedParty);
+    return { ok: true, parties };
   } catch (err) {
     return {
       ok: false,
