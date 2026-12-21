@@ -248,12 +248,12 @@ async function syncPartyRequestAsync(
   payload?: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   if (typeof window === 'undefined') return { ok: true };
+  const apiUrl = `${getPartyApiBase()}/party-bookings${path}`;
   try {
-    const res = await fetch(`${getPartyApiBase()}/party-bookings${path}`, {
+    const res = await fetch(apiUrl, {
       method,
       headers: payload ? { 'Content-Type': 'application/json' } : undefined,
       body: payload ? JSON.stringify(payload) : undefined,
-      keepalive: true,
     });
     const json = await res.json().catch(() => null);
     if (!res.ok || json?.status === 'error') {
@@ -264,9 +264,10 @@ async function syncPartyRequestAsync(
     }
     return { ok: true };
   } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Unable to reach party server.',
+      error: `Unable to reach party server (${apiUrl}): ${detail}`,
     };
   }
 }
