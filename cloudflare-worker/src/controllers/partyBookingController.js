@@ -276,11 +276,13 @@ export const createPartyOrder = async (c) => {
     if (!totalPaise || totalPaise < 100) {
       return c.json({ status: 'error', message: 'Minimum payable amount for online checkout is ₹1.' }, 400);
     }
-    if (!c.env.RAZORPAY_KEY_ID || !c.env.RAZORPAY_KEY_SECRET) {
+    const cleanKeyId = String(c.env.RAZORPAY_KEY_ID || '').trim();
+    const cleanKeySecret = String(c.env.RAZORPAY_KEY_SECRET || '').trim();
+    if (!cleanKeyId || !cleanKeySecret) {
       return c.json({ status: 'error', message: 'Razorpay credentials are not configured.' }, 500);
     }
 
-    const authHeader = 'Basic ' + btoa(`${c.env.RAZORPAY_KEY_ID}:${c.env.RAZORPAY_KEY_SECRET}`);
+    const authHeader = 'Basic ' + btoa(`${cleanKeyId}:${cleanKeySecret}`);
     const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: {
@@ -302,15 +304,19 @@ export const createPartyOrder = async (c) => {
 
     const order = await rzpRes.json().catch(() => null);
     if (!rzpRes.ok || !order?.id) {
-      const rzpErrMsg =
+      const baseMsg =
         order?.error?.description ||
         order?.error?.reason ||
         order?.message ||
         `Razorpay order API returned ${rzpRes.status}`;
+      const rzpErrMsg =
+        rzpRes.status === 401
+          ? `${baseMsg} (Worker Key ID: ${cleanKeyId.slice(0, 14)}...). Verify RAZORPAY_KEY_SECRET on partydial-worker matches this Key ID.`
+          : baseMsg;
       return c.json({ status: 'error', message: rzpErrMsg }, rzpRes.status >= 400 && rzpRes.status < 600 ? rzpRes.status : 500);
     }
 
-    return c.json({ status: 'success', order, key_id: c.env.RAZORPAY_KEY_ID }, 200);
+    return c.json({ status: 'success', order, key_id: cleanKeyId }, 200);
   } catch (err) {
     const msg =
       err?.error?.description ||
@@ -336,11 +342,12 @@ export const verifyAndIssuePartyTickets = async (c) => {
       if (isFreeRsvp || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
         return c.json({ status: 'error', message: 'Missing Razorpay payment verification parameters.' }, 400);
       }
-      if (!c.env.RAZORPAY_KEY_SECRET) {
+      const cleanKeySecret = String(c.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!cleanKeySecret) {
         return c.json({ status: 'error', message: 'Razorpay key secret missing.' }, 500);
       }
       const expectedSign = await hmacSha256Hex(
-        c.env.RAZORPAY_KEY_SECRET,
+        cleanKeySecret,
         `${razorpay_order_id}|${razorpay_payment_id}`
       );
       if (razorpay_signature !== expectedSign) {

@@ -1,13 +1,15 @@
-import Razorpay from 'razorpay';
 import crypto from 'node:crypto';
 import { ID, Query } from 'node-appwrite';
 import { getAppwriteServices } from '../utils/appwrite';
 
-const getRazorpayInstance = (env) => {
-  return new Razorpay({
-    key_id: env.RAZORPAY_KEY_ID,
-    key_secret: env.RAZORPAY_KEY_SECRET,
-  });
+const getRazorpayAuth = (env) => {
+  const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
+  return {
+    keyId,
+    keySecret,
+    authHeader: keyId && keySecret ? 'Basic ' + btoa(`${keyId}:${keySecret}`) : '',
+  };
 };
 
 export const createOrder = async (c) => {
@@ -42,11 +44,30 @@ export const createOrder = async (c) => {
         }
     }
 
-    const razorpay = getRazorpayInstance(c.env);
-    const order = await razorpay.orders.create({ amount, currency, receipt });
+    const { authHeader, keyId } = getRazorpayAuth(c.env);
+    if (!authHeader) {
+      return c.json({ status: 'error', message: 'Razorpay credentials not configured.' }, 500);
+    }
+
+    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ amount: amountVal, currency, receipt }),
+    });
+    const order = await rzpRes.json().catch(() => null);
+    if (!rzpRes.ok || !order?.id) {
+      const msg = order?.error?.description || order?.message || `Razorpay error ${rzpRes.status}`;
+      return c.json({
+        error: msg,
+        message: rzpRes.status === 401 ? `${msg} (Key ID: ${keyId.slice(0, 14)}...)` : msg,
+      }, rzpRes.status >= 400 && rzpRes.status < 600 ? rzpRes.status : 500);
+    }
     return c.json(order, 200);
   } catch (error) {
-    return c.json({ error: error.message }, 500);
+    return c.json({ error: error?.error?.description || error.message || 'Order creation failed' }, 500);
   }
 };
 
@@ -55,9 +76,10 @@ export const verifyPayment = async (c) => {
     const body = await c.req.json();
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, venueId, venueName, ownerEmail, planId, planName, billingDuration, amount, billingDetails, couponUsed } = body;
 
+    const { keySecret, authHeader } = getRazorpayAuth(c.env);
     const sign = razorpay_order_id + "|" + razorpay_payment_id;
     const expectedSign = crypto
-      .createHmac("sha256", c.env.RAZORPAY_KEY_SECRET)
+      .createHmac("sha256", keySecret)
       .update(sign.toString())
       .digest("hex");
 
@@ -65,11 +87,15 @@ export const verifyPayment = async (c) => {
       return c.json({ status: 'error', message: "Invalid signature sent!" }, 400);
     }
 
-    const razorpay = getRazorpayInstance(c.env);
     let paymentDetails = {};
-    try {
-      paymentDetails = await razorpay.payments.fetch(razorpay_payment_id);
-    } catch (e) {}
+    if (authHeader) {
+      try {
+        const payRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+          headers: { Authorization: authHeader },
+        });
+        if (payRes.ok) paymentDetails = await payRes.json();
+      } catch (e) {}
+    }
 
     const { databases, databaseId, collections } = getAppwriteServices(c.env);
     const PAYMENTS_COLLECTION_ID = c.env.APPWRITE_PAYMENTS_COLLECTION_ID || 'payments';
