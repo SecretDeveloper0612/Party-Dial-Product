@@ -13,6 +13,9 @@ import accessRoutes from './routes/accessRoutes'
 import quotationRoutes from './routes/quotationRoutes'
 import configRoutes from './routes/configRoutes'
 import claimRoutes from './routes/claimRoutes'
+import partyBookingRoutes from './routes/partyBookingRoutes'
+import blogRoutes from './routes/blogRoutes'
+import seoRoutes from './routes/seoRoutes'
 
 const app = new Hono()
 
@@ -63,6 +66,9 @@ app.route('/api/access', accessRoutes)
 app.route('/api/quotations', quotationRoutes)
 app.route('/api/claims', claimRoutes)
 app.route('/api/config', configRoutes)
+app.route('/api/party-bookings', partyBookingRoutes)
+app.route('/api/blogs', blogRoutes)
+app.route('/api/seo', seoRoutes)
 
 import { sendPasswordResetEmail } from './utils/emailService';
 

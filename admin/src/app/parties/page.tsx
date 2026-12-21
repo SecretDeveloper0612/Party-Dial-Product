@@ -207,7 +207,7 @@ export default function AdminHostYourPartyPage() {
       }
 
       if (anyFailed) {
-        setErrorMsg("Unable to reach the backend API cleanly. Ensure server is running on port 5005 and click Refresh.");
+        setErrorMsg(`Unable to reach the party bookings API (${serverUrl}). Please ensure the backend service is updated and click Refresh.`);
       }
     } catch {
       setErrorMsg("Unable to connect to the backend API to load parties and bookings.");

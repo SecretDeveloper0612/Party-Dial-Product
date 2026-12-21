@@ -11,6 +11,33 @@ export class RealtimeDO {
 
     // Only allow websocket upgrades (or internal DO RPC endpoints)
     if (request.headers.get("Upgrade") !== "websocket") {
+      // Generic persistent JSON store by key: /store/<key>
+      if (url.pathname.startsWith("/store/")) {
+        const key = decodeURIComponent(url.pathname.slice("/store/".length));
+        if (!key) {
+          return new Response(JSON.stringify({ error: "Store key required" }), { status: 400 });
+        }
+        if (request.method === "GET") {
+          const data = await this.state.storage.get(`store:${key}`);
+          return new Response(JSON.stringify({ data: data ?? null }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (request.method === "PUT") {
+          try {
+            const body = await request.json();
+            await this.state.storage.put(`store:${key}`, body?.data ?? null);
+            return new Response(JSON.stringify({ success: true }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          } catch (err) {
+            return new Response(JSON.stringify({ error: err.message }), { status: 400 });
+          }
+        }
+      }
+
       // Internal persistent Sales CRM store endpoints
       if (url.pathname === "/crm/leads" && request.method === "GET") {
         const leads = (await this.state.storage.get("crm_leads")) || [];
