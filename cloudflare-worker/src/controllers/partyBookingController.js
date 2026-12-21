@@ -1,4 +1,3 @@
-import Razorpay from 'razorpay';
 import { ID, Query } from 'node-appwrite';
 import { getAppwriteServices } from '../utils/appwrite';
 import { readDoStore, writeDoStore } from '../utils/doStore';
@@ -251,8 +250,13 @@ export const createPartyOrder = async (c) => {
         if (party.bookingStatus !== 'live') {
           return c.json({ status: 'error', message: 'Ticket bookings are currently closed for this party.' }, 400);
         }
-        if (party.lastBookingDate && new Date(party.lastBookingDate).getTime() < Date.now()) {
-          return c.json({ status: 'error', message: 'Booking deadline has passed for this party.' }, 400);
+        if (party.lastBookingDate) {
+          const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(String(party.lastBookingDate).trim())
+            ? new Date(`${party.lastBookingDate}T23:59:59+05:30`)
+            : new Date(party.lastBookingDate);
+          if (!Number.isNaN(cutoff.getTime()) && cutoff.getTime() < Date.now()) {
+            return c.json({ status: 'error', message: 'Booking deadline has passed for this party.' }, 400);
+          }
         }
         if (Array.isArray(items) && items.length > 0 && Array.isArray(party.tiers)) {
           let computed = 0;
@@ -276,26 +280,43 @@ export const createPartyOrder = async (c) => {
       return c.json({ status: 'error', message: 'Razorpay credentials are not configured.' }, 500);
     }
 
-    const razorpay = new Razorpay({
-      key_id: c.env.RAZORPAY_KEY_ID,
-      key_secret: c.env.RAZORPAY_KEY_SECRET,
+    const authHeader = 'Basic ' + btoa(`${c.env.RAZORPAY_KEY_ID}:${c.env.RAZORPAY_KEY_SECRET}`);
+    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: totalPaise,
+        currency: 'INR',
+        receipt: String(bookingCode || `pty_${Date.now()}`).slice(0, 40),
+        notes: {
+          type: 'party_ticket',
+          partyId: String(partyId || ''),
+          partyTitle: String(partyTitle || '').slice(0, 80),
+          guestEmail: String(guestEmail || ''),
+        },
+      }),
     });
 
-    const order = await razorpay.orders.create({
-      amount: totalPaise,
-      currency: 'INR',
-      receipt: (bookingCode || `pty_${Date.now()}`).slice(0, 40),
-      notes: {
-        type: 'party_ticket',
-        partyId: String(partyId || ''),
-        partyTitle: String(partyTitle || '').slice(0, 80),
-        guestEmail: String(guestEmail || ''),
-      },
-    });
+    const order = await rzpRes.json().catch(() => null);
+    if (!rzpRes.ok || !order?.id) {
+      const rzpErrMsg =
+        order?.error?.description ||
+        order?.error?.reason ||
+        order?.message ||
+        `Razorpay order API returned ${rzpRes.status}`;
+      return c.json({ status: 'error', message: rzpErrMsg }, rzpRes.status >= 400 && rzpRes.status < 600 ? rzpRes.status : 500);
+    }
 
     return c.json({ status: 'success', order, key_id: c.env.RAZORPAY_KEY_ID }, 200);
   } catch (err) {
-    return c.json({ status: 'error', message: err.message || 'Failed to create payment order' }, 500);
+    const msg =
+      err?.error?.description ||
+      err?.message ||
+      (typeof err === 'string' ? err : 'Failed to create payment order');
+    return c.json({ status: 'error', message: msg }, 500);
   }
 };
 

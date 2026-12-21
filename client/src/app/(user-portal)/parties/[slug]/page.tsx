@@ -1285,7 +1285,7 @@ export default function PartyDetailPage() {
                 </div>
               )}
 
-              {Object.keys(formErrors).length > 0 && (
+              {Object.values(formErrors).some(Boolean) && (
                 <div
                   role="alert"
                   className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2"
