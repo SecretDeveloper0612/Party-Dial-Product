@@ -30,6 +30,7 @@ import {
   PartyEvent,
   getStoredBookings,
   getStoredParties,
+  fetchSyncedParties,
   cancelPartyBooking,
   toggleTicketCheckIn,
   deleteHostedParty,
@@ -93,7 +94,10 @@ export default function MyTicketsPage() {
       const allParties = getStoredParties();
       setHostedParties(allParties.filter((p) => p.isUserCreated));
     };
-    const timer = window.setTimeout(refresh, 0);
+    const timer = window.setTimeout(() => {
+      refresh();
+      void fetchSyncedParties().then(() => refresh());
+    }, 0);
     syncAuthSession();
     const handleAuthChange = () => {
       syncAuthSession();
@@ -110,7 +114,7 @@ export default function MyTicketsPage() {
   }, [syncAuthSession]);
 
   const visibleHostedParties = currentUser
-    ? hostedParties.filter((p) => !p.hostUserId || p.hostUserId === currentUser.$id)
+    ? hostedParties.filter((p) => Boolean(p.hostUserId && p.hostUserId === currentUser.$id))
     : [];
 
   const handleCopy = async (id: string, text: string) => {

@@ -54,8 +54,14 @@ export const upsertParty = async (c) => {
     const store = await getPartyStore(c.env);
     const now = new Date().toISOString();
     const idx = store.parties.findIndex((p) => p.id === party.id || (party.slug && p.slug === party.slug));
+    if (idx >= 0) {
+      const existing = store.parties[idx];
+      if (existing.hostUserId && existing.hostUserId !== party.hostUserId) {
+        return c.json({ status: 'error', message: 'Only the party creator can edit this party.' }, 403);
+      }
+    }
     const saved = idx >= 0
-      ? { ...store.parties[idx], ...party, updatedAt: now }
+      ? { ...store.parties[idx], ...party, hostUserId: store.parties[idx].hostUserId || party.hostUserId, updatedAt: now }
       : { ...party, createdAt: party.createdAt || now, updatedAt: now };
 
     if (idx >= 0) store.parties[idx] = saved;

@@ -650,7 +650,8 @@ export default function PartyDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             {party.isUserCreated &&
               currentUser &&
-              (!party.hostUserId || party.hostUserId === currentUser.$id) && (
+              party.hostUserId &&
+              party.hostUserId === currentUser.$id && (
                 <Link
                   href={`/host-party?edit=${party.id}`}
                   className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-[#e11d48] hover:bg-rose-100"

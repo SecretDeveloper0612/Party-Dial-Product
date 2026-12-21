@@ -37,6 +37,7 @@ import {
   PARTY_CATEGORIES,
   INDIA_STATES_CITIES,
   getPartyBySlugOrId,
+  fetchSyncedParties,
   saveHostedPartyAsync,
   compressImageToDataUrl,
 } from '@/data/parties';
@@ -231,9 +232,10 @@ function HostPartyWizardContent() {
   // Load existing party when editing (?edit=<partyId>)
   useEffect(() => {
     if (!editPartyId) return;
-    const found = getPartyBySlugOrId(editPartyId);
-    if (!found) return;
-    const timer = window.setTimeout(() => {
+    let active = true;
+    const applyFound = () => {
+      const found = getPartyBySlugOrId(editPartyId);
+      if (!found || !active) return false;
       setEditingParty(found);
       setHostType(found.hostType);
       setHostName(found.hostName);
@@ -285,8 +287,20 @@ function HostPartyWizardContent() {
         setPanNumber(found.payoutDetails.panNumber || '');
         setGstin(found.payoutDetails.gstin || '');
       }
+      return true;
+    };
+
+    const timer = window.setTimeout(() => {
+      if (!applyFound()) {
+        void fetchSyncedParties().then(() => {
+          applyFound();
+        });
+      }
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [editPartyId]);
 
   const focusStepHeading = () => {
@@ -720,7 +734,7 @@ function HostPartyWizardContent() {
     );
   }
 
-  if (editingParty && editingParty.hostUserId && editingParty.hostUserId !== currentUser.$id) {
+  if (editingParty && editingParty.hostUserId !== currentUser.$id) {
     return (
       <main className="min-h-screen bg-[#F8F9FA] py-16 px-4">
         <div className="max-w-md mx-auto bg-white rounded-3xl border border-[#EAEAEA] p-8 shadow-sm text-center space-y-4">
