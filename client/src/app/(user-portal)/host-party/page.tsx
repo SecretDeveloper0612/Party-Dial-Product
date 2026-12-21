@@ -37,7 +37,7 @@ import {
   PARTY_CATEGORIES,
   INDIA_STATES_CITIES,
   getPartyBySlugOrId,
-  saveHostedParty,
+  saveHostedPartyAsync,
   compressImageToDataUrl,
 } from '@/data/parties';
 import { MOCK_VENUES, type Venue } from '@/data/venues';
@@ -106,6 +106,7 @@ function HostPartyWizardContent() {
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(1);
   const [stepError, setStepError] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
 
   // Step 1
   const [hostType, setHostType] = useState<HostType>('user');
@@ -553,9 +554,9 @@ function HostPartyWizardContent() {
     return true;
   });
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser || isPublishing) return;
     if (!validateCurrentStep()) return;
 
     const finalState =
@@ -653,8 +654,17 @@ function HostPartyWizardContent() {
           : undefined,
     };
 
-    saveHostedParty(newParty);
-    router.push(`/parties/${newParty.slug}`);
+    setIsPublishing(true);
+    try {
+      const result = await saveHostedPartyAsync(newParty);
+      if (!result.ok) {
+        setStepError(result.error || 'Could not save your party to the server. Please try again.');
+        return;
+      }
+      router.push(`/parties/${newParty.slug}`);
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   if (isCheckingAuth) {
@@ -2156,7 +2166,7 @@ function HostPartyWizardContent() {
                     , including the 5% Host Fee deduction on paid ticket sales.
                   </span>
                 </label>
-                {stepError && !acceptedHostTerms && (
+                {stepError && (
                   <p className="text-xs font-semibold text-rose-600">{stepError}</p>
                 )}
               </div>
@@ -2206,10 +2216,20 @@ function HostPartyWizardContent() {
             ) : (
               <button
                 type="submit"
-                className="w-full sm:w-auto min-h-[48px] px-8 rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-rose-500/25"
+                disabled={isPublishing}
+                className="w-full sm:w-auto min-h-[48px] px-8 rounded-xl bg-[#e11d48] hover:bg-[#be123c] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-lg shadow-rose-500/25"
               >
-                <PartyPopper size={16} aria-hidden="true" />
-                {editingParty ? 'Save Party Changes' : 'Publish Party Live'}
+                {isPublishing ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    {editingParty ? 'Saving Changes...' : 'Publishing Party...'}
+                  </>
+                ) : (
+                  <>
+                    <PartyPopper size={16} aria-hidden="true" />
+                    {editingParty ? 'Save Party Changes' : 'Publish Party Live'}
+                  </>
+                )}
               </button>
             )}
           </div>

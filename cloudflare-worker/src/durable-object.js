@@ -19,6 +19,24 @@ export class RealtimeDO {
         }
         if (request.method === "GET") {
           const data = await this.state.storage.get(`store:${key}`);
+          if (data && typeof data === "object" && data.__chunked === true && Number.isInteger(data.chunks)) {
+            const parts = [];
+            for (let i = 0; i < data.chunks; i += 1) {
+              const part = await this.state.storage.get(`store:${key}:chunk:${i}`);
+              if (typeof part !== "string") {
+                return new Response(JSON.stringify({ data: null }), {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                });
+              }
+              parts.push(part);
+            }
+            const parsed = JSON.parse(parts.join(""));
+            return new Response(JSON.stringify({ data: parsed }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
           return new Response(JSON.stringify({ data: data ?? null }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
@@ -27,7 +45,34 @@ export class RealtimeDO {
         if (request.method === "PUT") {
           try {
             const body = await request.json();
-            await this.state.storage.put(`store:${key}`, body?.data ?? null);
+            const value = body?.data ?? null;
+            const prevMeta = await this.state.storage.get(`store:${key}`);
+            const prevChunkCount =
+              prevMeta && typeof prevMeta === "object" && prevMeta.__chunked === true && Number.isInteger(prevMeta.chunks)
+                ? prevMeta.chunks
+                : 0;
+
+            const serialized = JSON.stringify(value);
+            const CHUNK_SIZE = 75000;
+
+            if (serialized && serialized.length > CHUNK_SIZE) {
+              const totalChunks = Math.ceil(serialized.length / CHUNK_SIZE);
+              for (let i = 0; i < totalChunks; i += 1) {
+                await this.state.storage.put(
+                  `store:${key}:chunk:${i}`,
+                  serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+                );
+              }
+              await this.state.storage.put(`store:${key}`, { __chunked: true, chunks: totalChunks });
+              for (let i = totalChunks; i < prevChunkCount; i += 1) {
+                await this.state.storage.delete(`store:${key}:chunk:${i}`);
+              }
+            } else {
+              await this.state.storage.put(`store:${key}`, value);
+              for (let i = 0; i < prevChunkCount; i += 1) {
+                await this.state.storage.delete(`store:${key}:chunk:${i}`);
+              }
+            }
             return new Response(JSON.stringify({ success: true }), {
               status: 200,
               headers: { "Content-Type": "application/json" },

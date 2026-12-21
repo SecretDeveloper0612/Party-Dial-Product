@@ -135,13 +135,12 @@ function PartiesPageContent() {
       syncParties();
       void fetchSyncedParties();
 
-      // Hydrate saved user location if no explicit URL override was provided
+      // Hydrate preferred city for ranking without hiding parties from other cities
       if (!urlCityParam && !urlStateParam) {
         try {
           const savedCity = localStorage.getItem(RECENT_CITY_KEY) || '';
           if (savedCity) {
             setPreferredLocation(savedCity);
-            setSelectedCity(savedCity);
           }
         } catch {
           // ignore storage errors

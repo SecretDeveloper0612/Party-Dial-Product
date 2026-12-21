@@ -188,8 +188,8 @@ function getPartyApiBase(): string {
 
 export async function compressImageToDataUrl(
   file: File,
-  maxWidth = 1200,
-  quality = 0.78
+  maxWidth = 960,
+  quality = 0.72
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -242,18 +242,37 @@ export async function fetchSyncedParties(): Promise<PartyEvent[]> {
   return getStoredParties();
 }
 
-function syncPartyRequest(path: string, method: 'POST' | 'PATCH' | 'DELETE', payload?: unknown): void {
-  if (typeof window === 'undefined') return;
+async function syncPartyRequestAsync(
+  path: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  payload?: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window === 'undefined') return { ok: true };
   try {
-    void fetch(`${getPartyApiBase()}/party-bookings${path}`, {
+    const res = await fetch(`${getPartyApiBase()}/party-bookings${path}`, {
       method,
       headers: payload ? { 'Content-Type': 'application/json' } : undefined,
       body: payload ? JSON.stringify(payload) : undefined,
       keepalive: true,
-    }).catch(() => {});
-  } catch {
-    // Non-blocking best-effort sync
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || json?.status === 'error') {
+      return {
+        ok: false,
+        error: json?.message || `Failed to save party (${res.status})`,
+      };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to reach party server.',
+    };
   }
+}
+
+function syncPartyRequest(path: string, method: 'POST' | 'PATCH' | 'DELETE', payload?: unknown): void {
+  void syncPartyRequestAsync(path, method, payload);
 }
 
 export const PROMO_CODES: Record<string, { label: string; type: 'flat' | 'percent'; value: number; maxDiscount?: number }> = {
@@ -350,48 +369,70 @@ export function getPartyBySlugOrId(slugOrId: string): PartyEvent | undefined {
   return all.find((p) => p.slug === slugOrId || p.id === slugOrId);
 }
 
+function persistPartyLocally(party: PartyEvent): { sanitizedParty: PartyEvent; parties: PartyEvent[] } {
+  const existing = getRawHostedParties();
+  const confirmedCounts = getConfirmedCountsByParty(getStoredBookings())[party.id];
+  // Strip runtime booking additions before persisting baseline soldQty so live counts never double-count
+  const sanitizedParty: PartyEvent = {
+    ...party,
+    tiers: party.tiers.map((t) => {
+      const bookedRuntime = confirmedCounts
+        ? confirmedCounts.byTierId[t.id] ?? confirmedCounts.byTierName[t.name] ?? 0
+        : 0;
+      const baseSold = Math.max(0, t.soldQty - bookedRuntime);
+      return {
+        ...t,
+        totalQty: Math.max(1, t.totalQty),
+        maxPerBooking: Math.max(1, Math.min(t.maxPerBooking, t.totalQty)),
+        soldQty: Math.min(Math.max(1, t.totalQty), baseSold),
+      };
+    }),
+  };
+
+  const existsIndex = existing.findIndex((p) => p.id === sanitizedParty.id);
+  const updated =
+    existsIndex >= 0
+      ? existing.map((p) => (p.id === sanitizedParty.id ? sanitizedParty : p))
+      : [sanitizedParty, ...existing];
+
+  const syncIdx = runtimeSyncedParties.findIndex((p) => p.id === sanitizedParty.id);
+  runtimeSyncedParties =
+    syncIdx >= 0
+      ? runtimeSyncedParties.map((p) => (p.id === sanitizedParty.id ? sanitizedParty : p))
+      : [sanitizedParty, ...runtimeSyncedParties];
+
+  try {
+    localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
+  } catch {
+    // Storage quota exceeded: rely on runtimeSyncedParties + backend sync
+  }
+  window.dispatchEvent(new Event('partydial-parties-updated'));
+  return { sanitizedParty, parties: getStoredParties() };
+}
+
+export async function saveHostedPartyAsync(
+  party: PartyEvent
+): Promise<{ ok: boolean; error?: string; parties: PartyEvent[] }> {
+  if (typeof window === 'undefined') return { ok: false, error: 'Client only', parties: MOCK_PARTIES };
+  try {
+    const { sanitizedParty } = persistPartyLocally(party);
+    const syncRes = await syncPartyRequestAsync('/parties', 'POST', sanitizedParty);
+    return { ok: syncRes.ok, error: syncRes.error, parties: getStoredParties() };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to publish party',
+      parties: MOCK_PARTIES,
+    };
+  }
+}
+
 export function saveHostedParty(party: PartyEvent): PartyEvent[] {
   if (typeof window === 'undefined') return MOCK_PARTIES;
   try {
-    const existing = getRawHostedParties();
-    const confirmedCounts = getConfirmedCountsByParty(getStoredBookings())[party.id];
-    // Strip runtime booking additions before persisting baseline soldQty so live counts never double-count
-    const sanitizedParty: PartyEvent = {
-      ...party,
-      tiers: party.tiers.map((t) => {
-        const bookedRuntime = confirmedCounts
-          ? confirmedCounts.byTierId[t.id] ?? confirmedCounts.byTierName[t.name] ?? 0
-          : 0;
-        const baseSold = Math.max(0, t.soldQty - bookedRuntime);
-        return {
-          ...t,
-          totalQty: Math.max(1, t.totalQty),
-          maxPerBooking: Math.max(1, Math.min(t.maxPerBooking, t.totalQty)),
-          soldQty: Math.min(Math.max(1, t.totalQty), baseSold),
-        };
-      }),
-    };
-
-    const existsIndex = existing.findIndex((p) => p.id === sanitizedParty.id);
-    const updated =
-      existsIndex >= 0
-        ? existing.map((p) => (p.id === sanitizedParty.id ? sanitizedParty : p))
-        : [sanitizedParty, ...existing];
-
-    const syncIdx = runtimeSyncedParties.findIndex((p) => p.id === sanitizedParty.id);
-    runtimeSyncedParties =
-      syncIdx >= 0
-        ? runtimeSyncedParties.map((p) => (p.id === sanitizedParty.id ? sanitizedParty : p))
-        : [sanitizedParty, ...runtimeSyncedParties];
-
-    try {
-      localStorage.setItem(PARTIES_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Storage quota exceeded: rely on runtimeSyncedParties + backend sync
-    }
-    window.dispatchEvent(new Event('partydial-parties-updated'));
+    const { sanitizedParty, parties } = persistPartyLocally(party);
     syncPartyRequest('/parties', 'POST', sanitizedParty);
-    return getStoredParties();
+    return parties;
   } catch {
     return MOCK_PARTIES;
   }

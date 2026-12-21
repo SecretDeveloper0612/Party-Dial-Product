@@ -26,7 +26,8 @@ export async function writeDoStore(env, key, data) {
     body: JSON.stringify({ data }),
   });
   if (!res.ok) {
-    throw new Error(`Failed to write Durable Object store: ${key}`);
+    const errJson = await res.json().catch(() => null);
+    throw new Error(errJson?.error || `Failed to write Durable Object store: ${key}`);
   }
   return data;
 }
