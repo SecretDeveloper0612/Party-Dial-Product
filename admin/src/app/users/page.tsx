@@ -501,6 +501,15 @@ export default function UserRoleManagement() {
       const result = await res.json();
 
       if (result.status === 'success') {
+        if (result.data && result.data.$id) {
+          setUsers((prev) => {
+            const exists = prev.some((u) => u.$id === result.data.$id);
+            if (exists) {
+              return prev.map((u) => (u.$id === result.data.$id ? result.data : u));
+            }
+            return [result.data, ...prev];
+          });
+        }
         setIsModalOpen(false);
         showToast(
           modalType === 'create'

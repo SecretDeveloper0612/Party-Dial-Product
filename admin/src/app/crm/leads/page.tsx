@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PARTYDIAL_PLANS } from "@/lib/plansCatalog";
 
 type LeadStage =
   | "New"
@@ -57,10 +58,15 @@ interface LeadActivity {
 interface CrmLead {
   id: string;
   customerName: string;
+  venueName?: string;
+  contactName?: string;
   phone: string;
   email: string;
   city: string;
+  venueCategory?: string;
   eventType: string;
+  interestedPlan?: string;
+  paxSegment?: string;
   eventDate: string;
   guests: number;
   estimatedValue: number;
@@ -129,13 +135,14 @@ interface SessionUser {
 }
 
 interface LeadFormState {
-  customerName: string;
+  venueName: string;
+  contactName: string;
   phone: string;
   email: string;
   city: string;
-  eventType: string;
-  eventDate: string;
-  guests: string;
+  venueCategory: string;
+  interestedPlan: string;
+  paxSegment: string;
   estimatedValue: string;
   closedValue: string;
   source: string;
@@ -162,24 +169,35 @@ const STAGES: LeadStage[] = [
 
 const PRIORITIES: LeadPriority[] = ["High", "Medium", "Low"];
 const SOURCES = [
-  "Direct Call",
-  "Website Inquiry",
+  "Cold Call",
+  "Field Visit",
+  "Free Listing Signup",
   "WhatsApp",
-  "Instagram / Meta",
-  "Google Ads",
+  "Inbound Partner Enquiry",
   "Referral",
-  "Walk-in",
+  "Meta / Google Ads",
   "Team Entry",
 ];
-const EVENT_TYPES = [
-  "Wedding",
-  "Banquet / Reception",
-  "Engagement / Sangeet",
-  "Birthday Party",
-  "Corporate Event",
-  "Anniversary / Family Function",
-  "Venue Listing",
+const VENUE_CATEGORIES = [
+  "Banquet Hall",
+  "Wedding Venue",
+  "Marriage Garden",
+  "Hotel / Resort",
+  "Farmhouse",
+  "Cafe / Restaurant",
+  "Rooftop / Lounge",
+  "Caterer / Decorator / DJ",
   "Other",
+];
+const PAX_SEGMENTS = ["Above 100 PAX", "Below 100 PAX"];
+const PLAN_PITCH_OPTIONS = [
+  ...PARTYDIAL_PLANS.map((p) => ({
+    label: p.name,
+    price: p.totalPrice,
+  })),
+  { label: "₹11 Trial Plan (30 Days)", price: 11 },
+  { label: "Custom Package", price: 0 },
+  { label: "Not Decided Yet", price: 0 },
 ];
 const FOLLOWUP_TYPES: FollowUpType[] = ["Call", "WhatsApp", "Meeting", "Site Visit", "Email"];
 
@@ -291,16 +309,17 @@ const emptyReport: SalesReport = {
 };
 
 const buildEmptyForm = (defaultOwnerId = ""): LeadFormState => ({
-  customerName: "",
+  venueName: "",
+  contactName: "",
   phone: "",
   email: "",
   city: "",
-  eventType: "Wedding",
-  eventDate: "",
-  guests: "",
-  estimatedValue: "",
+  venueCategory: "Banquet Hall",
+  interestedPlan: PARTYDIAL_PLANS[0]?.name || "Not Decided Yet",
+  paxSegment: "Above 100 PAX",
+  estimatedValue: PARTYDIAL_PLANS[0]?.totalPrice ? String(PARTYDIAL_PLANS[0].totalPrice) : "",
   closedValue: "",
-  source: "Team Entry",
+  source: "Cold Call",
   stage: "New",
   priority: "Medium",
   ownerId: defaultOwnerId,
@@ -473,11 +492,15 @@ export default function SalesCrmLeadsPage() {
       if (searchQuery.trim()) {
         const needle = searchQuery.toLowerCase();
         const hay = [
+          lead.venueName,
+          lead.contactName,
           lead.customerName,
           lead.phone,
           lead.email,
           lead.city,
+          lead.venueCategory,
           lead.eventType,
+          lead.interestedPlan,
           lead.ownerName,
           lead.source,
         ]
@@ -523,16 +546,17 @@ export default function SalesCrmLeadsPage() {
     setDuplicateWarning(null);
     const fu = splitIsoToLocalInputs(lead.followUpAt);
     setFormState({
-      customerName: lead.customerName || "",
+      venueName: lead.venueName || lead.customerName || "",
+      contactName: lead.contactName || "",
       phone: lead.phone || "",
       email: lead.email || "",
       city: lead.city || "",
-      eventType: lead.eventType || "Wedding",
-      eventDate: lead.eventDate || "",
-      guests: lead.guests ? String(lead.guests) : "",
+      venueCategory: lead.venueCategory || lead.eventType || "Banquet Hall",
+      interestedPlan: lead.interestedPlan || "Not Decided Yet",
+      paxSegment: lead.paxSegment || "Above 100 PAX",
       estimatedValue: lead.estimatedValue ? String(lead.estimatedValue) : "",
       closedValue: lead.closedValue ? String(lead.closedValue) : "",
-      source: lead.source || "Team Entry",
+      source: lead.source || "Cold Call",
       stage: lead.stage || "New",
       priority: lead.priority || "Medium",
       ownerId: lead.ownerId || "",
@@ -547,8 +571,8 @@ export default function SalesCrmLeadsPage() {
   };
 
   const submitLeadForm = async (allowDuplicate = false) => {
-    if (!formState.customerName.trim() || !formState.phone.trim()) {
-      showToast("error", "Customer name and phone number are required");
+    if (!formState.venueName.trim() || !formState.phone.trim()) {
+      showToast("error", "Venue name and phone number are required");
       return;
     }
 
@@ -560,13 +584,16 @@ export default function SalesCrmLeadsPage() {
       const followUpAt = combineDateAndTime(formState.followUpDate, formState.followUpTime);
 
       const payload: Record<string, any> = {
-        customerName: formState.customerName.trim(),
+        customerName: formState.venueName.trim(),
+        venueName: formState.venueName.trim(),
+        contactName: formState.contactName.trim(),
         phone: formState.phone.trim(),
         email: formState.email.trim(),
         city: formState.city.trim(),
-        eventType: formState.eventType,
-        eventDate: formState.eventDate,
-        guests: Number(formState.guests) || 0,
+        venueCategory: formState.venueCategory,
+        eventType: formState.venueCategory,
+        interestedPlan: formState.interestedPlan,
+        paxSegment: formState.paxSegment,
         estimatedValue: Number(formState.estimatedValue) || 0,
         closedValue: Number(formState.closedValue) || 0,
         source: formState.source,
@@ -749,15 +776,16 @@ export default function SalesCrmLeadsPage() {
 
   const exportCsv = () => {
     const headers = [
-      "Customer Name",
+      "Venue Name",
+      "Owner / Contact Name",
       "Phone",
       "Email",
       "City",
-      "Event Type",
-      "Event Date",
-      "Guests",
-      "Estimated Value (INR)",
-      "Closed Value (INR)",
+      "Venue Category",
+      "PAX Segment",
+      "Pitched Plan",
+      "Plan Value (INR)",
+      "Closed Deal Value (INR)",
       "Stage",
       "Priority",
       "Source",
@@ -773,13 +801,14 @@ export default function SalesCrmLeadsPage() {
     };
 
     const rows = filteredLeads.map((l) => [
-      l.customerName,
+      l.venueName || l.customerName,
+      l.contactName || "",
       l.phone,
       l.email,
       l.city,
-      l.eventType,
-      l.eventDate,
-      l.guests,
+      l.venueCategory || l.eventType,
+      l.paxSegment || "",
+      l.interestedPlan || "",
       l.estimatedValue,
       l.closedValue,
       l.stage,
@@ -826,10 +855,10 @@ export default function SalesCrmLeadsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Sales CRM & Lead Pipeline
+            Venue Partner Sales CRM
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Add team leads, schedule and track follow-ups, log customer calls, and monitor sales conversion reports.
+            Add venue owner leads, pitch PartyDial listing plans, arrange follow-ups, log calls, and track sales conversions.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -1127,7 +1156,7 @@ export default function SalesCrmLeadsPage() {
                         >
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-sm font-semibold text-slate-900">
-                              {lead.customerName}
+                              {lead.venueName || lead.customerName}
                             </span>
                             <span
                               className={cn(
@@ -1139,10 +1168,15 @@ export default function SalesCrmLeadsPage() {
                             </span>
                           </div>
                           <div className="mt-1 text-xs text-slate-500">
-                            {lead.eventType || "Event"}
+                            {lead.contactName ? `${lead.contactName} · ` : ""}
+                            {lead.venueCategory || lead.eventType || "Venue"}
                             {lead.city ? ` · ${lead.city}` : ""}
-                            {lead.guests > 0 ? ` · ${lead.guests} guests` : ""}
                           </div>
+                          {lead.interestedPlan && (
+                            <div className="mt-0.5 text-[11px] font-medium text-indigo-700 truncate">
+                              {lead.interestedPlan}
+                            </div>
+                          )}
                         </button>
                         <div className="text-right shrink-0">
                           <div className="text-xs font-semibold text-slate-900">
@@ -1231,11 +1265,11 @@ export default function SalesCrmLeadsPage() {
               <table className="w-full min-w-[960px] text-left">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Event & City</th>
-                    <th className="px-4 py-3">Deal Value</th>
+                    <th className="px-4 py-3">Venue &amp; Owner</th>
+                    <th className="px-4 py-3">Category &amp; Plan</th>
+                    <th className="px-4 py-3">Plan Value</th>
                     <th className="px-4 py-3">Stage</th>
-                    <th className="px-4 py-3">Owner</th>
+                    <th className="px-4 py-3">Assigned To</th>
                     <th className="px-4 py-3">Next Follow-up</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
@@ -1256,7 +1290,7 @@ export default function SalesCrmLeadsPage() {
                           >
                             <div className="flex items-center gap-2">
                               <span className="font-semibold text-slate-900 group-hover:text-indigo-700">
-                                {lead.customerName}
+                                {lead.venueName || lead.customerName}
                               </span>
                               <span
                                 className={cn(
@@ -1267,6 +1301,11 @@ export default function SalesCrmLeadsPage() {
                                 {lead.priority}
                               </span>
                             </div>
+                            {lead.contactName && (
+                              <div className="mt-0.5 text-[11px] font-medium text-slate-600">
+                                Owner: {lead.contactName}
+                              </div>
+                            )}
                             <div className="mt-1 flex items-center gap-3 text-slate-500">
                               <span className="inline-flex items-center gap-1">
                                 <Phone className="h-3 w-3" /> {lead.phone}
@@ -1281,20 +1320,20 @@ export default function SalesCrmLeadsPage() {
                         </td>
 
                         <td className="px-4 py-3.5 align-top text-slate-600">
-                          <div className="font-medium text-slate-800">{lead.eventType || "Event"}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                            {lead.city && (
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="h-3 w-3" /> {lead.city}
-                              </span>
-                            )}
-                            {lead.eventDate && (
-                              <span className="inline-flex items-center gap-1">
-                                <Calendar className="h-3 w-3" /> {lead.eventDate}
-                              </span>
-                            )}
-                            {lead.guests > 0 && <span>· {lead.guests} guests</span>}
+                          <div className="font-medium text-slate-800">
+                            {lead.venueCategory || lead.eventType || "Venue"}
+                            {lead.city ? ` · ${lead.city}` : ""}
                           </div>
+                          {lead.interestedPlan && (
+                            <div className="mt-1 text-[11px] font-medium text-indigo-700 max-w-[230px] truncate" title={lead.interestedPlan}>
+                              {lead.interestedPlan}
+                            </div>
+                          )}
+                          {lead.paxSegment && (
+                            <div className="mt-0.5 text-[11px] text-slate-400">
+                              {lead.paxSegment}
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-4 py-3.5 align-top">
@@ -1482,11 +1521,17 @@ export default function SalesCrmLeadsPage() {
                             onClick={() => setSelectedLeadId(lead.id)}
                             className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-700"
                           >
-                            {lead.customerName}
+                            {lead.venueName || lead.customerName}
                           </button>
                           <div className="mt-0.5 text-xs text-slate-500">
-                            {lead.phone} · {lead.eventType} {lead.city ? `in ${lead.city}` : ""}
+                            {lead.contactName ? `${lead.contactName} · ` : ""}
+                            {lead.phone} · {lead.venueCategory || lead.eventType} {lead.city ? `in ${lead.city}` : ""}
                           </div>
+                          {lead.interestedPlan && (
+                            <div className="mt-0.5 text-[11px] font-medium text-indigo-700">
+                              {lead.interestedPlan}
+                            </div>
+                          )}
                         </div>
                         <span
                           className={cn(
@@ -1711,7 +1756,9 @@ export default function SalesCrmLeadsPage() {
               <div className="flex items-center gap-2.5">
                 <UserPlus className="h-5 w-5 text-slate-700" />
                 <h2 className="text-base font-semibold text-slate-900">
-                  {editingLead ? `Edit Lead: ${editingLead.customerName}` : "Add New Sales Lead"}
+                  {editingLead
+                    ? `Edit Venue Lead: ${editingLead.venueName || editingLead.customerName}`
+                    : "Add Venue Owner Lead"}
                 </h2>
               </div>
               <button
@@ -1743,19 +1790,31 @@ export default function SalesCrmLeadsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Customer Name *
+                    Venue / Business Name *
                   </label>
                   <input
                     type="text"
-                    value={formState.customerName}
-                    onChange={(e) => setFormState({ ...formState, customerName: e.target.value })}
-                    placeholder="e.g. Rohan Sharma"
+                    value={formState.venueName}
+                    onChange={(e) => setFormState({ ...formState, venueName: e.target.value })}
+                    placeholder="e.g. Royal Orchid Banquet & Resort"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Phone Number *
+                    Owner / Decision Maker Name
+                  </label>
+                  <input
+                    type="text"
+                    value={formState.contactName}
+                    onChange={(e) => setFormState({ ...formState, contactName: e.target.value })}
+                    placeholder="e.g. Rajesh Verma"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Owner Phone Number *
                   </label>
                   <input
                     type="tel"
@@ -1766,12 +1825,14 @@ export default function SalesCrmLeadsPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Email</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Owner Email
+                  </label>
                   <input
                     type="email"
                     value={formState.email}
                     onChange={(e) => setFormState({ ...formState, email: e.target.value })}
-                    placeholder="customer@example.com"
+                    placeholder="owner@venue.com"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   />
                 </div>
@@ -1781,56 +1842,85 @@ export default function SalesCrmLeadsPage() {
                     type="text"
                     value={formState.city}
                     onChange={(e) => setFormState({ ...formState, city: e.target.value })}
-                    placeholder="e.g. Dehradun, Haldwani"
+                    placeholder="e.g. Haldwani, Dehradun"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Event Type</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Venue Category
+                    </label>
+                    <select
+                      value={formState.venueCategory}
+                      onChange={(e) => setFormState({ ...formState, venueCategory: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    >
+                      {VENUE_CATEGORIES.map((vc) => (
+                        <option key={vc} value={vc}>
+                          {vc}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      PAX Segment
+                    </label>
+                    <select
+                      value={formState.paxSegment}
+                      onChange={(e) => setFormState({ ...formState, paxSegment: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
+                    >
+                      {PAX_SEGMENTS.map((seg) => (
+                        <option key={seg} value={seg}>
+                          {seg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Interested PartyDial Plan
+                  </label>
                   <select
-                    value={formState.eventType}
-                    onChange={(e) => setFormState({ ...formState, eventType: e.target.value })}
+                    value={formState.interestedPlan}
+                    onChange={(e) => {
+                      const chosen = e.target.value;
+                      const found = PLAN_PITCH_OPTIONS.find((p) => p.label === chosen);
+                      setFormState((prev) => ({
+                        ...prev,
+                        interestedPlan: chosen,
+                        estimatedValue:
+                          found && found.price > 0 ? String(found.price) : prev.estimatedValue,
+                        paxSegment: chosen.includes("Below 100")
+                          ? "Below 100 PAX"
+                          : chosen.includes("Above 100")
+                            ? "Above 100 PAX"
+                            : prev.paxSegment,
+                      }));
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   >
-                    {EVENT_TYPES.map((ev) => (
-                      <option key={ev} value={ev}>
-                        {ev}
+                    {PLAN_PITCH_OPTIONS.map((opt) => (
+                      <option key={opt.label} value={opt.label}>
+                        {opt.label}
+                        {opt.price > 0 ? ` — ${formatCurrency(opt.price)}` : ""}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Event Date</label>
-                    <input
-                      type="date"
-                      value={formState.eventDate}
-                      onChange={(e) => setFormState({ ...formState, eventDate: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Guests</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={formState.guests}
-                      onChange={(e) => setFormState({ ...formState, guests: e.target.value })}
-                      placeholder="250"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
-                    />
-                  </div>
-                </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Estimated Value (INR)
+                    Pitched Plan Value (INR)
                   </label>
                   <input
                     type="number"
                     min="0"
                     value={formState.estimatedValue}
                     onChange={(e) => setFormState({ ...formState, estimatedValue: e.target.value })}
-                    placeholder="50000"
+                    placeholder="23997"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   />
                 </div>
@@ -1965,7 +2055,7 @@ export default function SalesCrmLeadsPage() {
                   type="text"
                   value={formState.followUpNote}
                   onChange={(e) => setFormState({ ...formState, followUpNote: e.target.value })}
-                  placeholder="Follow-up agenda (e.g. Share banquet menu & negotiate rates)"
+                  placeholder="Follow-up agenda (e.g. Send Partner Pro quotation & schedule venue visit)"
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-slate-400"
                 />
               </div>
@@ -1977,7 +2067,7 @@ export default function SalesCrmLeadsPage() {
                     type="text"
                     value={formState.lostReason}
                     onChange={(e) => setFormState({ ...formState, lostReason: e.target.value })}
-                    placeholder="e.g. Budget mismatch, Date unavailable"
+                    placeholder="e.g. Price objection, Already listed elsewhere, Not interested"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                   />
                 </div>
@@ -1985,13 +2075,13 @@ export default function SalesCrmLeadsPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Requirement & Sales Notes
+                  Venue Pitch &amp; Sales Notes
                 </label>
                 <textarea
                   rows={3}
                   value={formState.notes}
                   onChange={(e) => setFormState({ ...formState, notes: e.target.value })}
-                  placeholder="Venue preferences, catering requirements, special requests..."
+                  placeholder="Venue capacity, current listing status, discount discussed, payment commitment..."
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-400"
                 />
               </div>
@@ -2031,7 +2121,7 @@ export default function SalesCrmLeadsPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-lg font-semibold text-slate-900">
-                    {selectedLead.customerName}
+                    {selectedLead.venueName || selectedLead.customerName}
                   </h2>
                   <span
                     className={cn(
@@ -2144,9 +2234,16 @@ export default function SalesCrmLeadsPage() {
                 </div>
 
                 <div className="col-span-2 sm:col-span-3 flex flex-wrap gap-4 border-t border-slate-200 pt-2.5 text-[11px] text-slate-600">
-                  <span>Event: <strong className="font-medium text-slate-800">{selectedLead.eventType}</strong></span>
-                  <span>Date: <strong className="font-medium text-slate-800">{formatDateOnly(selectedLead.eventDate)}</strong></span>
-                  <span>Guests: <strong className="font-medium text-slate-800">{selectedLead.guests || "—"}</strong></span>
+                  {selectedLead.contactName && (
+                    <span>Owner: <strong className="font-medium text-slate-800">{selectedLead.contactName}</strong></span>
+                  )}
+                  <span>Category: <strong className="font-medium text-slate-800">{selectedLead.venueCategory || selectedLead.eventType}</strong></span>
+                  {selectedLead.interestedPlan && (
+                    <span>Plan: <strong className="font-medium text-indigo-700">{selectedLead.interestedPlan}</strong></span>
+                  )}
+                  {selectedLead.paxSegment && (
+                    <span>Segment: <strong className="font-medium text-slate-800">{selectedLead.paxSegment}</strong></span>
+                  )}
                   <span>Source: <strong className="font-medium text-slate-800">{selectedLead.source}</strong></span>
                 </div>
                 {selectedLead.notes && (

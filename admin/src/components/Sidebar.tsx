@@ -53,7 +53,7 @@ const menuGroups = [
     category: "Lead Management",
     items: [
       { icon: GitGraph, label: "Auto Sets of 3 & Policy", path: "/auto-lead-distribution" },
-      { icon: Table, label: "Lead Matrix", path: "/crm/leads" },
+      { icon: Table, label: "CRM", path: "/crm/leads" },
       { icon: CheckCircle, label: "Venue Leads & Sets", path: "/venue-leads" },
     ]
   },
@@ -138,7 +138,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
          "Host Your Party": "Venues",
          "Paid Venue Intake": "Venues",
          "Auto Sets of 3 & Policy": "Leads",
-         "Lead Matrix": "Leads",
+         "CRM": "Leads",
          "Venue Leads & Sets": "Leads",
          "Plan Management": "Settings",
          "User & Role Management": "Users",

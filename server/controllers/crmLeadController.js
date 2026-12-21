@@ -40,7 +40,7 @@ exports.listCrmLeads = async (req, res) => {
     }
     if (searchQ) {
       leads = leads.filter((l) => {
-        const hay = `${l.customerName} ${l.phone} ${l.email} ${l.city} ${l.eventType} ${l.ownerName} ${l.notes}`.toLowerCase();
+        const hay = `${l.venueName || ''} ${l.contactName || ''} ${l.customerName} ${l.phone} ${l.email} ${l.city} ${l.venueCategory || l.eventType || ''} ${l.interestedPlan || ''} ${l.ownerName} ${l.notes}`.toLowerCase();
         return hay.includes(searchQ);
       });
     }
@@ -60,11 +60,13 @@ exports.listCrmLeads = async (req, res) => {
 exports.createCrmLead = async (req, res) => {
   try {
     const b = req.body || {};
-    const customerName = String(b.customerName || b.name || '').trim();
+    const venueName = String(b.venueName || b.customerName || b.name || '').trim();
+    const contactName = String(b.contactName || '').trim();
+    const customerName = venueName;
     const phone = String(b.phone || '').trim();
 
     if (!customerName || !phone) {
-      return res.status(400).json({ status: 'error', message: 'Customer name and phone are required.' });
+      return res.status(400).json({ status: 'error', message: 'Venue name and phone are required.' });
     }
 
     const store = readCrmStore();
@@ -77,19 +79,20 @@ exports.createCrmLead = async (req, res) => {
     if (duplicate && !b.allowDuplicate) {
       return res.status(409).json({
         status: 'error',
-        message: `Lead with phone ${phone} already exists (${duplicate.customerName}, owned by ${duplicate.ownerName || 'Unassigned'}).`,
+        duplicateLeadId: duplicate.id,
+        message: `Lead with phone ${phone} already exists (${duplicate.venueName || duplicate.customerName}, owned by ${duplicate.ownerName || 'Unassigned'}).`,
       });
     }
 
     const now = new Date().toISOString();
     const stage = STAGES.includes(b.stage || b.status) ? (b.stage || b.status) : 'New';
-    const priority = PRIORITIES.includes(b.priority) ? b.priority : 'Warm';
+    const priority = PRIORITIES.includes(b.priority) ? b.priority : 'Medium';
 
     const initialActivities = [
       {
         id: makeId('act'),
         type: 'Note',
-        summary: b.notes ? String(b.notes).trim() : 'Lead added to Sales CRM',
+        summary: b.notes ? String(b.notes).trim() : 'Venue lead added to Sales CRM',
         outcome: `Stage: ${stage}`,
         authorName: String(b.createdByName || b.ownerName || 'Team').trim(),
         createdAt: now,
@@ -100,27 +103,33 @@ exports.createCrmLead = async (req, res) => {
       initialActivities.unshift({
         id: makeId('act'),
         type: String(b.followUpType || 'Call'),
-        summary: `Follow-up scheduled: ${String(b.followUpNote || 'Follow up with client').trim()}`,
+        summary: `Follow-up scheduled: ${String(b.followUpNote || 'Follow up with venue owner').trim()}`,
         outcome: `Scheduled for ${String(b.followUpAt).replace('T', ' ')}`,
         authorName: String(b.createdByName || b.ownerName || 'Team').trim(),
         createdAt: now,
       });
     }
 
+    const venueCategory = String(b.venueCategory || b.eventType || 'Banquet Hall').trim();
     const lead = {
       id: makeId('lead'),
       customerName,
+      venueName,
+      contactName,
       phone,
       email: String(b.email || '').trim(),
       city: String(b.city || '').trim(),
-      eventType: String(b.eventType || 'Wedding').trim(),
+      venueCategory,
+      eventType: venueCategory,
+      interestedPlan: String(b.interestedPlan || 'Not Decided Yet').trim(),
+      paxSegment: String(b.paxSegment || '').trim(),
       eventDate: String(b.eventDate || '').trim(),
       guests: Number(b.guests || 0) || 0,
       estimatedValue: Number(b.estimatedValue || 0) || 0,
       closedValue: Number(b.closedValue || 0) || 0,
       stage,
       priority,
-      source: String(b.source || 'Manual').trim(),
+      source: String(b.source || 'Cold Call').trim(),
       ownerId: String(b.ownerId || '').trim(),
       ownerName: String(b.ownerName || 'Unassigned').trim(),
       followUpAt: String(b.followUpAt || '').trim(),
@@ -191,13 +200,31 @@ exports.updateCrmLead = async (req, res) => {
       });
     }
 
+    const nextVenueName =
+      b.venueName !== undefined
+        ? String(b.venueName).trim()
+        : b.customerName !== undefined
+          ? String(b.customerName).trim()
+          : prev.venueName || prev.customerName;
+    const nextCategory =
+      b.venueCategory !== undefined
+        ? String(b.venueCategory).trim()
+        : b.eventType !== undefined
+          ? String(b.eventType).trim()
+          : prev.venueCategory || prev.eventType;
+
     const updated = {
       ...prev,
-      customerName: b.customerName !== undefined ? String(b.customerName).trim() : prev.customerName,
+      customerName: nextVenueName,
+      venueName: nextVenueName,
+      contactName: b.contactName !== undefined ? String(b.contactName).trim() : (prev.contactName || ''),
       phone: b.phone !== undefined ? String(b.phone).trim() : prev.phone,
       email: b.email !== undefined ? String(b.email).trim() : prev.email,
       city: b.city !== undefined ? String(b.city).trim() : prev.city,
-      eventType: b.eventType !== undefined ? String(b.eventType).trim() : prev.eventType,
+      venueCategory: nextCategory,
+      eventType: nextCategory,
+      interestedPlan: b.interestedPlan !== undefined ? String(b.interestedPlan).trim() : (prev.interestedPlan || ''),
+      paxSegment: b.paxSegment !== undefined ? String(b.paxSegment).trim() : (prev.paxSegment || ''),
       eventDate: b.eventDate !== undefined ? String(b.eventDate).trim() : prev.eventDate,
       guests: b.guests !== undefined ? Number(b.guests) || 0 : prev.guests,
       estimatedValue: b.estimatedValue !== undefined ? Number(b.estimatedValue) || 0 : prev.estimatedValue,

@@ -3,33 +3,46 @@ const { ID, Query } = require('node-appwrite');
 
 function sanitizePrefs(prefs = {}) {
   if (!prefs || typeof prefs !== 'object') return {};
-  const { resetToken: _rt, resetExpires: _re, ...safePrefs } = prefs;
-  return safePrefs;
+  const plain = { ...prefs };
+  delete plain.resetToken;
+  delete plain.resetExpires;
+  return plain;
 }
 
 // GET all system users (Appwrite accounts) with their preferences
 exports.getAllUsers = async (req, res) => {
   try {
-    const result = await users.list([
-      Query.limit(100),
-      Query.orderDesc('$createdAt')
-    ]);
-    
-    // Fetch preferences for each user to get their roles and permissions
-    const usersWithPrefs = await Promise.all(result.users.map(async (user) => {
-      try {
-        const prefs = await users.getPrefs(user.$id);
-        return { ...user, prefs: sanitizePrefs(prefs) };
-      } catch (err) {
-        console.warn(`Could not fetch prefs for user ${user.$id}:`, err.message);
-        return { ...user, prefs: {} };
-      }
-    }));
+    const allUsers = [];
+    const pageSize = 100;
+    let offset = 0;
+    let total = 0;
 
-    return res.status(200).json({ 
-      status: 'success', 
-      data: usersWithPrefs, 
-      total: result.total 
+    while (true) {
+      const result = await users.list([
+        Query.limit(pageSize),
+        Query.offset(offset),
+        Query.orderDesc('$createdAt')
+      ]);
+
+      total = result.total || 0;
+      const batch = Array.isArray(result.users) ? result.users : [];
+      for (const user of batch) {
+        allUsers.push({
+          ...user,
+          prefs: sanitizePrefs(user.prefs),
+        });
+      }
+
+      if (batch.length < pageSize || allUsers.length >= total) {
+        break;
+      }
+      offset += pageSize;
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      data: allUsers,
+      total: total || allUsers.length
     });
   } catch (error) {
     console.error('Error fetching users:', error);

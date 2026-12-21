@@ -4,8 +4,8 @@ const path = require('path');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const STORE_FILE = path.join(DATA_DIR, 'crm-leads-store.json');
 
-const STAGES = ['New', 'Contacted', 'Qualified', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
-const PRIORITIES = ['Hot', 'Warm', 'Cold', 'Urgent'];
+const STAGES = ['New', 'Contacted', 'Follow-up', 'Proposal Sent', 'Negotiation', 'Won', 'Lost'];
+const PRIORITIES = ['High', 'Medium', 'Low'];
 
 function readCrmStore() {
   try {
