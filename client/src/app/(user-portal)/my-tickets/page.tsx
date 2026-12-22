@@ -99,7 +99,7 @@ export default function MyTicketsPage() {
     const timer = window.setTimeout(() => {
       refresh();
       void fetchSyncedParties().then(() => refresh());
-      void fetchSyncedBookings().then(() => refresh());
+      void fetchSyncedBookings(currentUser?.$id).then(() => refresh());
     }, 0);
     syncAuthSession();
     const handleAuthChange = () => {

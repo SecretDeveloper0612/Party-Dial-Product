@@ -1,4 +1,90 @@
 {
-  "parties": [],
+  "parties": [
+    {
+      "id": "pty-1797939491311",
+      "slug": "new-year-party-1311",
+      "title": "New Year Party",
+      "tagline": "Wood-fired pizzas, live DJ & curated 40-guest terrace vibe",
+      "description": "Share music genre, food/drinks included, vibe, and special highlights...",
+      "category": "House Parties",
+      "hostType": "user",
+      "hostName": "Karan Singhh",
+      "hostVerified": false,
+      "hostBio": "Community Host • Hosted via PartyDial",
+      "state": "Uttarakhand",
+      "city": "Haldwani",
+      "locality": "dewalchaurh kham near Ram Darbar",
+      "fullAddress": "dewalchaurh kham near Ram Darbar\nRam Darbar Guest House, Dewalchaur Road, near Panchayat Ghar Road, Satyalok Colony, kham, Dahariya",
+      "maskAddressUntilBooked": true,
+      "dateISO": "2026-12-26",
+      "dateLabel": "Sat, 26 Dec",
+      "timeLabel": "7:30 PM – 11:30 PM",
+      "lastBookingDate": "2026-12-25",
+      "durationLabel": "4+ Hours",
+      "ageLimit": "21+ Only",
+      "dressCode": "Smart Casual",
+      "cancellationPolicy": "Full refund up to 24 hrs before event",
+      "bookingStatus": "live",
+      "highlights": [
+        "BYOB Friendly",
+        "Instant QR Pass",
+        "Address Unlocks on Booking"
+      ],
+      "rules": [
+        "Carry your QR ticket pass from My Tickets for gate check-in.",
+        "Cancellation Policy: Full refund up to 24 hrs before event",
+        "BYOB friendly — please celebrate responsibly."
+      ],
+      "coverImage": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRq2cfFpR5n73UV5gsEQ2927sLmmviK9cl8N58E36ZG-yV-KZZ8Zu1YxEM&s=10",
+      "gallery": [
+        "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRq2cfFpR5n73UV5gsEQ2927sLmmviK9cl8N58E36ZG-yV-KZZ8Zu1YxEM&s=10"
+      ],
+      "layoutImage": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRq2cfFpR5n73UV5gsEQ2927sLmmviK9cl8N58E36ZG-yV-KZZ8Zu1YxEM&s=10",
+      "bookingMode": "tiers",
+      "isPrivate": false,
+      "tiers": [
+        {
+          "id": "t-1",
+          "name": "Early Bird Entry",
+          "description": "Includes entry + welcome drink",
+          "price": 499,
+          "totalQty": 40,
+          "soldQty": 0,
+          "maxPerBooking": 4,
+          "perks": [
+            "Instant QR Pass",
+            "Welcome Drink"
+          ]
+        },
+        {
+          "id": "t-2",
+          "name": "Couple Pass (2 Guests)",
+          "description": "Priority entry for two guests",
+          "price": 899,
+          "totalQty": 25,
+          "soldQty": 0,
+          "maxPerBooking": 2,
+          "perks": [
+            "2 Entries",
+            "Priority Check-in"
+          ]
+        }
+      ],
+      "interestedCount": 1,
+      "featured": true,
+      "isUserCreated": true,
+      "hostUserId": "6a8d882f002600cb27ce",
+      "payoutDetails": {
+        "accountHolderName": "VIVEK",
+        "accountNumber": "40972974184",
+        "ifscCode": "SBIN0005100",
+        "bankName": "SBI Kusumkhera",
+        "accountType": "savings",
+        "upiId": "7900310428@sbi",
+        "panNumber": "CHRPV3220P"
+      },
+      "updatedAt": "2026-12-22T11:38:11.487Z"
+    }
+  ],
   "bookings": []
 }

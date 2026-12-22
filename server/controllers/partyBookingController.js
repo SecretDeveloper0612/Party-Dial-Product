@@ -409,8 +409,11 @@ exports.deleteParty = async (req, res) => {
 
 exports.listBookings = async (req, res) => {
   try {
-    const { partyId } = req.query;
-    const storedBookings = partyStore.listBookings(partyId);
+    const { partyId, userId } = req.query;
+    const storedBookings = partyStore.listBookings(partyId).filter((b) => {
+      if (!userId) return true;
+      return b.guestUserId === userId || b.userId === userId;
+    });
     const knownCodes = new Set(storedBookings.map((b) => b.bookingCode).filter(Boolean));
     const knownTxn = new Set(storedBookings.map((b) => b.transactionId).filter(Boolean));
 
@@ -427,6 +430,9 @@ exports.listBookings = async (req, res) => {
           details = typeof doc.billingDetails === 'string' ? JSON.parse(doc.billingDetails) : doc.billingDetails || {};
         } catch {
           details = {};
+        }
+        if (userId && details.guestUserId !== userId && doc.userId !== userId) {
+          continue;
         }
         if ((details.bookingCode && knownCodes.has(details.bookingCode)) || (doc.razorpayPaymentId && knownTxn.has(doc.razorpayPaymentId))) {
           continue;

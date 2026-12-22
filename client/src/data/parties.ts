@@ -511,10 +511,11 @@ export function isBookingClosed(party: PartyEvent): boolean {
   return false;
 }
 
-export async function fetchSyncedBookings(): Promise<PartyBooking[]> {
+export async function fetchSyncedBookings(userId?: string): Promise<PartyBooking[]> {
   if (typeof window === 'undefined') return [];
   try {
-    const res = await fetch(`${getPartyApiBase()}/party-bookings/bookings`, { cache: 'no-store' });
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${getPartyApiBase()}/party-bookings/bookings${qs}`, { cache: 'no-store' });
     const json = await res.json().catch(() => null);
     if (res.ok && json?.status === 'success' && Array.isArray(json.data)) {
       runtimeSyncedBookings = json.data as PartyBooking[];
