@@ -53,7 +53,8 @@ exports.createPartyOrder = async (req, res) => {
           }
           computed += Number(tier.price || 0) * qty;
         }
-        verifiedInr = computed;
+        const gstAmount = computed > 0 ? Math.round(computed * 0.18) : 0;
+        verifiedInr = computed + gstAmount;
       }
     }
 
