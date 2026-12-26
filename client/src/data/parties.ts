@@ -92,6 +92,7 @@ export interface BookedTicketItem {
 export interface PartyBooking {
   id: string;
   bookingCode: string;
+  guestUserId?: string;
   partyId: string;
   partySlug: string;
   partyTitle: string;
