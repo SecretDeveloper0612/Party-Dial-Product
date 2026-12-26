@@ -66,6 +66,9 @@ export default function MyTicketsPage() {
 
       if (user && !isMasterAdmin) {
         setCurrentUser(user);
+        void fetchSyncedBookings(user.$id).then(() => {
+          setBookings(getStoredBookings());
+        });
         return user;
       }
       if (user && isMasterAdmin) {
@@ -99,7 +102,6 @@ export default function MyTicketsPage() {
     const timer = window.setTimeout(() => {
       refresh();
       void fetchSyncedParties().then(() => refresh());
-      void fetchSyncedBookings(currentUser?.$id).then(() => refresh());
     }, 0);
     syncAuthSession();
     const handleAuthChange = () => {
@@ -108,7 +110,21 @@ export default function MyTicketsPage() {
     window.addEventListener('partydial-bookings-updated', refresh);
     window.addEventListener('partydial-parties-updated', refresh);
     window.addEventListener('auth-change', handleAuthChange);
-    return () => {
+    const myTickets = currentUser
+    ? bookings.filter((b) => {
+        if (b.guestUserId && b.guestUserId === currentUser.$id) return true;
+        if (
+          b.guestEmail &&
+          currentUser.email &&
+          b.guestEmail.toLowerCase() === currentUser.email.toLowerCase()
+        ) {
+          return true;
+        }
+        return false;
+      })
+    : [];
+
+  return () => {
       window.clearTimeout(timer);
       window.removeEventListener('partydial-bookings-updated', refresh);
       window.removeEventListener('partydial-parties-updated', refresh);
@@ -169,6 +185,20 @@ export default function MyTicketsPage() {
     URL.revokeObjectURL(url);
   };
 
+  const myTickets = currentUser
+    ? bookings.filter((b) => {
+        if (b.guestUserId && b.guestUserId === currentUser.$id) return true;
+        if (
+          b.guestEmail &&
+          currentUser.email &&
+          b.guestEmail.toLowerCase() === currentUser.email.toLowerCase()
+        ) {
+          return true;
+        }
+        return false;
+      })
+    : [];
+
   return (
     <main className="min-h-screen bg-[#F8F9FA] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -218,7 +248,7 @@ export default function MyTicketsPage() {
             }`}
           >
             <Ticket size={16} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">My Tickets ({bookings.length})</span>
+            <span className="truncate">My Tickets ({myTickets.length})</span>
           </button>
 
           <button
@@ -242,7 +272,7 @@ export default function MyTicketsPage() {
         {/* TAB 1: MY TICKETS */}
         {activeTab === 'tickets' && (
           <section className="space-y-5">
-            {bookings.length === 0 ? (
+            {myTickets.length === 0 ? (
               <div className="bg-white rounded-3xl border border-[#EAEAEA] p-12 text-center">
                 <div className="w-16 h-16 rounded-2xl bg-rose-50 text-[#e11d48] flex items-center justify-center mx-auto mb-4">
                   <QrCode size={30} aria-hidden="true" />
@@ -260,9 +290,23 @@ export default function MyTicketsPage() {
                 </Link>
               </div>
             ) : (
-              bookings.map((booking) => {
+              myTickets.map((booking) => {
                 const isCancelled = booking.status === 'cancelled';
-                return (
+                const myTickets = currentUser
+    ? bookings.filter((b) => {
+        if (b.guestUserId && b.guestUserId === currentUser.$id) return true;
+        if (
+          b.guestEmail &&
+          currentUser.email &&
+          b.guestEmail.toLowerCase() === currentUser.email.toLowerCase()
+        ) {
+          return true;
+        }
+        return false;
+      })
+    : [];
+
+  return (
                   <article
                     key={booking.id}
                     className={`bg-white rounded-3xl border overflow-hidden shadow-sm ${
@@ -476,7 +520,21 @@ export default function MyTicketsPage() {
                     ? `${window.location.origin}/parties/${party.slug}`
                     : `/parties/${party.slug}`;
 
-                return (
+                const myTickets = currentUser
+    ? bookings.filter((b) => {
+        if (b.guestUserId && b.guestUserId === currentUser.$id) return true;
+        if (
+          b.guestEmail &&
+          currentUser.email &&
+          b.guestEmail.toLowerCase() === currentUser.email.toLowerCase()
+        ) {
+          return true;
+        }
+        return false;
+      })
+    : [];
+
+  return (
                   <article
                     key={party.id}
                     className="bg-white rounded-3xl border border-[#EAEAEA] p-5 sm:p-7 shadow-sm space-y-5"
